@@ -12,6 +12,9 @@ const ERROR_MESSAGES = {
 };
 
 export const describeError = (intl, error) => {
+    if (error && error.code === 'not_found' && error.model) {
+        return intl.formatMessage(messages.errorModel, {model: error.model});
+    }
     const known = error && ERROR_MESSAGES[error.code];
     if (known) return intl.formatMessage(known);
     return intl.formatMessage(messages.errorOther, {message: (error && error.message) || String(error)});

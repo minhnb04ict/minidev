@@ -74,3 +74,48 @@ const runAssistantE2E = async (win, {prompt, provider = 'gemini', apiKey, screen
 };
 
 module.exports = {runAssistantE2E};
+
+/**
+ * The AI settings "Test connection" button, as a parent would use it.
+ * @param {Electron.BrowserWindow} win
+ * @param {{provider: string, apiKey: string, model?: string}} options
+ * @returns {Promise<string>} the result text under the form
+ */
+const runSettingsTestE2E = async (win, {provider, apiKey, model = ''}) => {
+    const js = code => win.webContents.executeJavaScript(code);
+    await js(`
+        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: ${JSON.stringify(provider)}, model: ${JSON.stringify(model)}, mode: 'ask', helpLevel: 'full', childAge: '8-10', rememberKey: false}));
+        localStorage.setItem('minidev:ai-panel-open', 'true');
+        localStorage.removeItem('minidev:ai-parent-pin');
+        sessionStorage.setItem('minidev:ai-key:' + ${JSON.stringify(provider)}, ${JSON.stringify(apiKey)});
+        true`);
+    win.webContents.reload();
+    await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    for (let i = 0; i < 60; i++) {
+        if (await js('!!document.querySelector(\'[data-minidev="assistant-settings"]\')')) break;
+        await sleep(500);
+    }
+    await js('document.querySelector(\'[data-minidev="assistant-settings"]\').click(); true');
+    await sleep(800);
+    // The settings form loads its saved model from settings: put the model text in, like typing.
+    await js(`(() => {
+        const box = document.querySelector('[data-minidev="assistant"] input[name="model"]');
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(box, ${JSON.stringify(model)});
+        box.dispatchEvent(new Event('input', {bubbles: true}));
+        return true;
+    })()`);
+    await js(`[...document.querySelectorAll('[data-minidev="assistant"] button')].find(b => /Kiểm tra kết nối|Test connection/.test(b.textContent)).click(); true`);
+    for (let i = 0; i < 90; i++) {
+        const text = await js(`(() => {
+            // The result line has the "ok" or "error" style (CSS module names: assistant_ok_..., assistant_error_...).
+            const p = document.querySelector('[data-minidev="assistant"] form p[class*="assistant_ok"], [data-minidev="assistant"] form p[class*="assistant_error"]');
+            return p ? p.textContent : '';
+        })()`);
+        if (text) return text;
+        await sleep(1000);
+    }
+    return '(no result)';
+};
+
+module.exports.runSettingsTestE2E = runSettingsTestE2E;

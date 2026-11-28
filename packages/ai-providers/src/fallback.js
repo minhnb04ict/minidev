@@ -106,6 +106,8 @@ export const chatWithFallback = async (provider, request, models, options = {}) 
             return {...response, model};
         } catch (e) {
             if (!(e instanceof AIError)) throw e;
+            // Say which model failed, so the settings screen can show it.
+            e.model = model;
             lastError = e;
             if (e.code === 'rate_limit') {
                 const limit = parsePerMinuteLimit(e.message);

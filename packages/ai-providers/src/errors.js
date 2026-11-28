@@ -55,6 +55,10 @@ export const errorFromResponse = async (response, provider, apiKey) => {
     message = redact(String(message).slice(0, 500), apiKey);
     const status = response.status;
     const details = {status, provider, retryAfter: parseRetryAfter(response.headers, body)};
+    // A model this account may not use (Agnes: "not available for your current group"): another model may work.
+    if ((status === 403 || status === 400) && /not available for|model_not_found|no access to model|does not have access to( the)? model|model .* (does not exist|not found)/i.test(message)) {
+        return new AIError('not_found', message, details);
+    }
     // Some providers (Agnes) answer 403 when the account has no balance; that is a quota problem, not a wrong key.
     if (status === 403 && /quota|insufficient|balance|credit/i.test(message)) return new AIError('quota', message, details);
     if (status === 401 || status === 403) return new AIError('auth', message, details);

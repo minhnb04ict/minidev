@@ -5,6 +5,19 @@ import {getPreset} from './presets.js';
 import {AIError} from './errors.js';
 
 export {AIError, redact, withRetry} from './errors.js';
+
+/**
+ * True when a "model name" is really an API key (pasted into the wrong box, or filled in by the browser).
+ * @param {string} value
+ * @param {string} [apiKey]
+ * @returns {boolean}
+ */
+export const looksLikeApiKey = (value, apiKey) => {
+    const v = String(value || '').trim();
+    if (!v) return false;
+    if (apiKey && v === apiKey.trim()) return true;
+    return /^(sk-|sk_|AIza|key-|xai-|gsk_)/.test(v) || (v.length >= 40 && !/[\s/:]/.test(v) && !/^[a-z]/.test(v));
+};
 export {PRESETS, getPreset} from './presets.js';
 export {chatWithFallback, resetCooldowns} from './fallback.js';
 export {createGeminiProvider, createOpenAICompatibleProvider, createAnthropicProvider};

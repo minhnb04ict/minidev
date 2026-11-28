@@ -3,7 +3,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import bindAll from 'lodash.bindall';
 import {injectIntl, intlShape} from 'react-intl';
-import {PRESETS, getPreset, createProvider, chatWithFallback} from '@minidev/ai-providers';
+import {PRESETS, getPreset, createProvider, chatWithFallback, looksLikeApiKey} from '@minidev/ai-providers';
 import {getApiKey, setApiKey, maskKey, isDesktop, hasPin, setPin, saveSettings} from '../../lib/minidev/ai/settings';
 import messages from './messages';
 import {describeError} from './describe';
@@ -43,14 +43,23 @@ class SettingsForm extends React.Component {
     currentKey () {
         return this.state.keyInput.trim() || this.state.savedKey;
     }
+    /** The model box holds an API key (pasted there or filled in by the browser)? */
+    modelIsKey () {
+        return looksLikeApiKey(this.state.model, this.currentKey());
+    }
     async handleTest () {
         const {intl} = this.props;
+        if (this.modelIsKey()) {
+            this.setState({testResult: {ok: false, text: intl.formatMessage(messages.modelIsKey)}});
+            return;
+        }
         const preset = getPreset(this.state.preset);
         this.setState({testing: true, testResult: null});
         try {
             const provider = createProvider({
                 preset: preset.id, apiKey: this.currentKey(), baseUrl: this.state.baseUrl || undefined, browser: true
             });
+            // Test exactly what was typed: no fallback here, so a wrong model name shows up.
             const models = this.state.model ? [this.state.model] : preset.models.agent;
             const res = await chatWithFallback(provider, {
                 messages: [{role: 'user', content: 'Reply with the word OK.'}],
@@ -70,6 +79,10 @@ class SettingsForm extends React.Component {
     }
     async handleSave (e) {
         e.preventDefault();
+        if (this.modelIsKey()) {
+            this.setState({testResult: {ok: false, text: this.props.intl.formatMessage(messages.modelIsKey)}});
+            return;
+        }
         const {preset, baseUrl, model, mode, helpLevel, childAge, rememberKey, keyInput, pinInput} = this.state;
         const settings = {preset, baseUrl, model: model.trim(), mode, helpLevel, childAge, rememberKey};
         saveSettings(settings);
@@ -85,6 +98,7 @@ class SettingsForm extends React.Component {
         return (
             <form
                 className={styles.settings}
+                autoComplete="off"
                 onSubmit={this.handleSave}
             >
                 <p className={styles.settingsIntro}>{t(messages.settingsIntro)}</p>
@@ -163,6 +177,7 @@ class SettingsForm extends React.Component {
                     <input
                         name="model"
                         type="text"
+                        autoComplete="off"
                         spellCheck={false}
                         value={this.state.model}
                         onChange={this.handleChange}

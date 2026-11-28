@@ -8,7 +8,7 @@
  *    the tab closes, for shared school computers).
  * Keys never leave this device except in requests to the chosen AI provider.
  */
-import {getPreset} from '@minidev/ai-providers';
+import {getPreset, looksLikeApiKey} from '@minidev/ai-providers';
 
 const SETTINGS_KEY = 'minidev:ai-settings';
 const KEY_PREFIX = 'minidev:ai-key:';
@@ -41,6 +41,11 @@ export const loadSettings = () => {
     const stored = safe(() => JSON.parse(localStorage.getItem(SETTINGS_KEY)));
     const settings = {...DEFAULT_SETTINGS, ...(stored || {})};
     if (!getPreset(settings.preset)) settings.preset = DEFAULT_SETTINGS.preset;
+    // An API key typed into the model box must not stay in plain settings (and is not a model).
+    if (looksLikeApiKey(settings.model)) {
+        settings.model = '';
+        saveSettings(settings);
+    }
     return settings;
 };
 

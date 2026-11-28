@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createProvider, AIError, withRetry, redact, PRESETS, chatWithFallback, resetCooldowns} from '../src/index.js';
+import {createProvider, AIError, withRetry, redact, PRESETS, chatWithFallback, resetCooldowns, looksLikeApiKey} from '../src/index.js';
 
 const KEY = 'AIzaTEST-not-a-real-key-123456789';
 
@@ -300,4 +300,29 @@ test('a 403 "insufficient quota" (Agnes with no balance) is a quota error, not a
     const fetch = fakeFetch({status: 403, body: {error: {message: 'Insufficient user quota, remaining: $0.000000'}}});
     const provider = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch});
     await assert.rejects(provider.chat({model: 'agnes-3.0-pro', messages: []}), e => e.code === 'quota');
+});
+
+test('"model not available for your group" moves on to the next model and names the failed model', async () => {
+    resetCooldowns();
+    const fetch = fakeFetch(
+        {status: 403, body: {error: {message: 'Model agnes-3.0-pro is not available for your current group.'}}},
+        {body: {choices: [{message: {content: 'OK'}, finish_reason: 'stop'}]}}
+    );
+    const provider = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch});
+    const res = await chatWithFallback(provider, {messages: []}, ['agnes-3.0-pro', 'agnes-3.0-flash']);
+    assert.equal(res.model, 'agnes-3.0-flash');
+    resetCooldowns();
+    const only = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch: fakeFetch(
+        {status: 403, body: {error: {message: 'Model x is not available for your current group.'}}}
+    )});
+    await assert.rejects(chatWithFallback(only, {messages: []}, ['x']), e => e.code === 'not_found' && e.model === 'x');
+});
+
+test('looksLikeApiKey catches keys typed into the model box', () => {
+    assert.equal(looksLikeApiKey('sk-FAKEfakeFAKEfakeFAKEfake0123456789'), true);
+    assert.equal(looksLikeApiKey('AIzaFAKEfake1234567890abcd'), true);
+    assert.equal(looksLikeApiKey('my-secret', 'my-secret'), true);
+    for (const model of ['agnes-3.0-flash', 'gemini-3.5-flash', 'claude-sonnet-5-5', 'meta-llama/llama-3.3-70b-instruct:free', '']) {
+        assert.equal(looksLikeApiKey(model), false, model);
+    }
 });

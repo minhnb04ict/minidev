@@ -96,6 +96,18 @@ const createWindow = () => {
 
     win.loadURL(`${APP_ORIGIN}/editor.html`);
     if (process.env.MINIDEV_SMOKE_TEST) runSmokeTest(win, process.env.MINIDEV_SMOKE_TEST);
+    if (process.env.MINIDEV_E2E_SETTINGS) {
+        // Local check of the "Test connection" button: MINIDEV_E2E_SETTINGS=<provider>[,<model>]
+        win.webContents.once('did-finish-load', async () => {
+            const {runSettingsTestE2E} = require('./e2e');
+            const [provider, model] = process.env.MINIDEV_E2E_SETTINGS.split(',');
+            const apiKey = (provider === 'agnes' ? (process.env.AGNES_API_KEY || process.env.Agnes_API_KEY) : process.env.GEMINI_API_KEY) || '';
+            const text = await runSettingsTestE2E(win, {provider, apiKey, model: model || ''});
+            // eslint-disable-next-line no-console
+            console.log(`E2E SETTINGS ${JSON.stringify(text)}`);
+            app.exit(0);
+        });
+    }
     if (process.env.MINIDEV_E2E_PROMPT) {
         // Local check of the AI buddy with a real provider (see e2e.js).
         win.webContents.once('did-finish-load', async () => {

@@ -129,7 +129,8 @@ class MiniDevAssistant extends React.Component {
         const provider = createProvider({preset: preset.id, apiKey, baseUrl: settings.baseUrl || undefined, browser: true});
         this.session = new AgentSession({
             provider,
-            models: settings.model ? [settings.model] : preset.models.agent,
+            // A model chosen in settings goes first; the defaults stay as a fallback if it cannot be used.
+            models: settings.model ? [settings.model, ...preset.models.agent.filter(m => m !== settings.model)] : preset.models.agent,
             helperModels: preset.models.helper,
             reasoning: preset.reasoning,
             host: this.host,

@@ -57,12 +57,22 @@ export default defineMessages({
     newProject: {id: 'minidev.ai.newProject', defaultMessage: 'New project opened. Let\'s make something!', description: 'Chat reset'},
     stopped: {id: 'minidev.ai.stopped', defaultMessage: 'Stopped.', description: 'User pressed stop'},
     errorAuth: {id: 'minidev.ai.error.auth', defaultMessage: 'The AI key does not work. Ask a parent or teacher to check AI settings.', description: 'Error'},
-    errorQuota: {id: 'minidev.ai.error.quota', defaultMessage: 'The free AI has been used up for today. Try again tomorrow, or ask a grown-up to choose another AI in settings.', description: 'Error'},
+    errorQuota: {id: 'minidev.ai.error.quota', defaultMessage: 'The AI has run out (the free plan is used up for today, or the AI account has no money left). Try again tomorrow, or ask a grown-up to check AI settings.', description: 'Error'},
     errorRateLimit: {id: 'minidev.ai.error.rateLimit', defaultMessage: 'The AI is very busy. Please try again in a minute.', description: 'Error'},
     errorNetwork: {id: 'minidev.ai.error.network', defaultMessage: 'Cannot reach the AI. Is the Internet connected?', description: 'Error'},
     errorTimeout: {id: 'minidev.ai.error.timeout', defaultMessage: 'The AI took too long to answer. Please try again.', description: 'Error'},
     errorBlocked: {id: 'minidev.ai.error.blocked', defaultMessage: 'I can\'t help with that. Let\'s try another idea!', description: 'Error'},
     errorServer: {id: 'minidev.ai.error.server', defaultMessage: 'The AI service has a problem right now. Please try again later.', description: 'Error'},
+    errorModel: {
+        id: 'minidev.ai.error.model',
+        defaultMessage: 'The model "{model}" cannot be used with this AI account. Ask a grown-up to clear the Model box in AI settings (the default will be used).',
+        description: 'Error'
+    },
+    modelIsKey: {
+        id: 'minidev.ai.settings.modelIsKey',
+        defaultMessage: 'The Model box contains an API key. Put the key only in the "API key" box and leave Model empty.',
+        description: 'Error'
+    },
     errorOther: {id: 'minidev.ai.error.other', defaultMessage: 'Something went wrong: {message}', description: 'Error'},
 
     // Settings (for parents and teachers)
