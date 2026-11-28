@@ -1,0 +1,33 @@
+import {createGeminiProvider} from './providers/gemini.js';
+import {createOpenAICompatibleProvider} from './providers/openai-compatible.js';
+import {createAnthropicProvider} from './providers/anthropic.js';
+import {getPreset} from './presets.js';
+import {AIError} from './errors.js';
+
+export {AIError, redact, withRetry} from './errors.js';
+export {PRESETS, getPreset} from './presets.js';
+export {chatWithFallback, resetCooldowns} from './fallback.js';
+export {createGeminiProvider, createOpenAICompatibleProvider, createAnthropicProvider};
+
+/**
+ * Creates a provider from user settings.
+ * @param {{preset?: string, type?: string, baseUrl?: string, apiKey?: string, fetch?: typeof fetch, browser?: boolean}} settings
+ *   preset: an id from PRESETS (fills in type and baseUrl); type/baseUrl override it.
+ * @returns {{type: string, chat: Function, listModels: Function}}
+ */
+export const createProvider = settings => {
+    const preset = settings.preset ? getPreset(settings.preset) : null;
+    if (settings.preset && !preset) throw new AIError('bad_request', `unknown provider "${settings.preset}"`);
+    const type = settings.type || (preset && preset.type);
+    const baseUrl = settings.baseUrl || (preset && preset.baseUrl);
+    const needsKey = preset ? preset.needsKey : type !== 'openai-compatible';
+    if (needsKey && !settings.apiKey) throw new AIError('auth', 'an API key is needed for this provider');
+    const common = {apiKey: settings.apiKey, fetch: settings.fetch};
+    if (type === 'gemini') return createGeminiProvider({...common, baseUrl});
+    if (type === 'anthropic') return createAnthropicProvider({...common, baseUrl, browser: settings.browser});
+    if (type === 'openai-compatible') {
+        if (!baseUrl) throw new AIError('bad_request', 'a base URL is needed for this provider');
+        return createOpenAICompatibleProvider({...common, baseUrl, name: (preset && preset.id) || 'openai-compatible'});
+    }
+    throw new AIError('bad_request', `unknown provider type "${type}"`);
+};

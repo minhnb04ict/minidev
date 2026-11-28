@@ -270,3 +270,11 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Đổi so với kế hoạch: viết bằng JavaScript (ESM + JSDoc) thay vì TypeScript, để editor (Webpack 4) dùng trực tiếp được mà không cần thêm bước build.
 
 **Tiếp theo:** phần 2 `ai-providers` (Gemini, OpenAI-compatible kèm preset Agnes, Anthropic, OpenAI), phần 3 `agent` (vòng lặp, công cụ, chạy thử), phần 4 bảng AI trong editor.
+
+**2026-11-28: phần 2/4, thư viện `@minidev/ai-providers` (xong, đã kiểm thử với Gemini thật)**
+- Một giao diện chung (chat + gọi công cụ + ảnh đầu vào) cho Gemini, các API chuẩn OpenAI (Agnes, OpenAI, OpenRouter, Ollama, tùy chọn khác) và Anthropic. Danh sách nhà cung cấp và model nằm trong `src/presets.js` (dữ liệu, dễ cập nhật).
+- **Đổi so với kế hoạch:** tự viết adapter bằng `fetch` thay vì dùng Vercel AI SDK. Lý do: editor dùng Webpack 4 không đọc được cú pháp của SDK mới; cần kiểm soát chính xác việc gửi lại "chữ ký suy nghĩ" của Gemini 3; không thêm phụ thuộc nào.
+- Lỗi được phân loại (sai key, hết hạn mức, quá tải, hết thời gian, bị chặn...) để giao diện hiện thông báo dễ hiểu cho trẻ; key luôn được xóa khỏi thông báo lỗi; key Gemini gửi qua header, không nằm trong URL.
+- Thời gian chờ tối đa mỗi request (mặc định 90 giây); tự thử lại khi quá tải; **model dự phòng** và ghi nhớ model đang quá tải 10 phút.
+- Kiểm thử thực tế với key Gemini (2026-11-28): `gemini-flash-latest` (bản 3.8) đang trả lỗi 503 "high demand" hoặc treo > 80 giây; `gemini-3.5-flash` với mức suy nghĩ "low" trả lời trong ~2–4 giây; các model `gemini-2.5-*` không còn cho người dùng mới. Thứ tự mặc định: `gemini-3.5-flash` → `gemini-flash-latest`; model phụ `gemini-flash-lite-latest`.
+- Test: 15 test đơn vị (fetch giả), 3 test live với Gemini thật (`npm run test:live`, chỉ chạy khi có `GEMINI_API_KEY` trong `.env`), gồm vòng gọi công cụ hai lượt.

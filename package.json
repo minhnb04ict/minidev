@@ -7,6 +7,7 @@
   "workspaces": [
     "apps/desktop",
     "packages/sb3-dsl",
+    "packages/ai-providers",
     "packages/compat-tests"
   ],
   "scripts": {
@@ -15,7 +16,8 @@
     "build:web": "node scripts/build-editor.mjs",
     "desktop": "npm start -w @minidev/desktop",
     "test:compat": "npm test -w @minidev/compat-tests",
-    "test": "npm test -w @minidev/sb3-dsl && npm run test:compat && npm test -w @minidev/desktop"
+    "test": "npm test -w @minidev/sb3-dsl && npm test -w @minidev/ai-providers && npm run test:compat && npm test -w @minidev/desktop",
+    "test:live": "npm run test:live -w @minidev/ai-providers"
   },
   "engines": {
     "node": ">=22"

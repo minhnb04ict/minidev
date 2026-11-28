@@ -1,0 +1,243 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createProvider, AIError, withRetry, redact, PRESETS, chatWithFallback, resetCooldowns} from '../src/index.js';
+
+const KEY = 'AIzaTEST-not-a-real-key-123456789';
+
+/** A fake fetch that records requests and returns queued responses. */
+const fakeFetch = (...responses) => {
+    const calls = [];
+    const fn = async (url, init = {}) => {
+        calls.push({url, init, body: init.body ? JSON.parse(init.body) : null});
+        const next = responses.shift();
+        if (next instanceof Error) throw next;
+        const {status = 200, body = {}, headers = {}} = next;
+        return new Response(typeof body === 'string' ? body : JSON.stringify(body), {status, headers});
+    };
+    fn.calls = calls;
+    return fn;
+};
+
+const tools = [{
+    name: 'add_numbers',
+    description: 'Adds two numbers',
+    parameters: {type: 'object', properties: {a: {type: 'number'}, b: {type: 'number'}}, required: ['a', 'b']}
+}];
+
+const conversation = assistantProviderData => [
+    {role: 'user', content: 'add 1 and 2'},
+    {role: 'assistant', text: '', toolCalls: [{id: 'c1', name: 'add_numbers', args: {a: 1, b: 2}}], providerData: assistantProviderData},
+    {role: 'tool', results: [{toolCallId: 'c1', name: 'add_numbers', content: {sum: 3}}]}
+];
+
+test('gemini: request shape, key in a header (never in the URL), tool calls parsed', async () => {
+    const fetch = fakeFetch({body: {
+        candidates: [{content: {parts: [
+            {text: 'thinking...', thought: true},
+            {functionCall: {name: 'add_numbers', args: {a: 1, b: 2}}, thoughtSignature: 'sig-1'}
+        ]}, finishReason: 'STOP'}],
+        usageMetadata: {promptTokenCount: 10, candidatesTokenCount: 5, thoughtsTokenCount: 3}
+    }});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    const res = await provider.chat({model: 'gemini-flash-latest', system: 'be nice', messages: [{role: 'user', content: 'hi'}], tools});
+    const [call] = fetch.calls;
+    assert.equal(call.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent');
+    assert.ok(!call.url.includes(KEY));
+    assert.equal(call.init.headers['x-goog-api-key'], KEY);
+    assert.deepEqual(call.body.systemInstruction, {parts: [{text: 'be nice'}]});
+    assert.equal(call.body.tools[0].functionDeclarations[0].name, 'add_numbers');
+    assert.equal(res.text, '', 'thought text is not returned');
+    assert.deepEqual(res.toolCalls, [{id: 'call_1', name: 'add_numbers', args: {a: 1, b: 2}}]);
+    assert.equal(res.finishReason, 'tool_calls');
+    assert.deepEqual(res.usage, {inputTokens: 10, outputTokens: 8});
+});
+
+test('gemini: the model\'s own parts (thought signatures) are sent back unchanged', async () => {
+    const fetch = fakeFetch({body: {candidates: [{content: {parts: [{text: '3'}]}, finishReason: 'STOP'}]}});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    const parts = [{functionCall: {name: 'add_numbers', args: {a: 1, b: 2}}, thoughtSignature: 'sig-1'}];
+    const res = await provider.chat({model: 'm', messages: conversation({gemini: {parts}})});
+    const contents = fetch.calls[0].body.contents;
+    assert.deepEqual(contents[1], {role: 'model', parts});
+    assert.deepEqual(contents[2], {role: 'user', parts: [{functionResponse: {name: 'add_numbers', response: {sum: 3}}}]});
+    assert.equal(res.text, '3');
+});
+
+test('gemini: a blocked prompt becomes a "blocked" error', async () => {
+    const fetch = fakeFetch({body: {promptFeedback: {blockReason: 'SAFETY'}}});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    await assert.rejects(provider.chat({model: 'm', messages: [{role: 'user', content: 'x'}]}), e => e.code === 'blocked');
+});
+
+test('openai-compatible (Agnes preset): request shape and tool calls', async () => {
+    const fetch = fakeFetch({body: {
+        choices: [{message: {content: null, tool_calls: [
+            {id: 't1', type: 'function', function: {name: 'add_numbers', arguments: '{"a":1,"b":2}'}},
+            {id: 't2', type: 'function', function: {name: 'add_numbers', arguments: '{broken'}}
+        ]}, finish_reason: 'tool_calls'}],
+        usage: {prompt_tokens: 7, completion_tokens: 2}
+    }});
+    const provider = createProvider({preset: 'agnes', apiKey: 'sk-test-key-abcdefghijkl', fetch});
+    const res = await provider.chat({model: 'agnes-3.0-pro', system: 'sys', messages: conversation(), tools});
+    const [call] = fetch.calls;
+    assert.equal(call.url, 'https://apihub.agnes-ai.com/v1/chat/completions');
+    assert.equal(call.init.headers.authorization, 'Bearer sk-test-key-abcdefghijkl');
+    assert.deepEqual(call.body.messages.map(m => m.role), ['system', 'user', 'assistant', 'tool']);
+    assert.equal(call.body.messages[2].tool_calls[0].function.arguments, '{"a":1,"b":2}');
+    assert.equal(call.body.messages[3].tool_call_id, 'c1');
+    assert.equal(call.body.tools[0].type, 'function');
+    assert.deepEqual(res.toolCalls[0], {id: 't1', name: 'add_numbers', args: {a: 1, b: 2}});
+    assert.deepEqual(res.toolCalls[1].args, {__invalidJson: '{broken'});
+    assert.deepEqual(res.usage, {inputTokens: 7, outputTokens: 2});
+});
+
+test('ollama needs no key; custom needs a base URL', async () => {
+    const fetch = fakeFetch({body: {choices: [{message: {content: 'hi'}, finish_reason: 'stop'}]}});
+    const provider = createProvider({preset: 'ollama', fetch});
+    const res = await provider.chat({model: 'llama', messages: [{role: 'user', content: 'hi'}]});
+    assert.equal(res.text, 'hi');
+    assert.equal(fetch.calls[0].init.headers.authorization, undefined);
+    assert.throws(() => createProvider({preset: 'custom', apiKey: 'x'}), /base URL/);
+    assert.throws(() => createProvider({preset: 'gemini'}), e => e.code === 'auth');
+});
+
+test('anthropic: request shape, browser header, tool use parsed', async () => {
+    const fetch = fakeFetch({body: {
+        content: [{type: 'text', text: 'ok'}, {type: 'tool_use', id: 'tu1', name: 'add_numbers', input: {a: 1, b: 2}}],
+        stop_reason: 'tool_use', usage: {input_tokens: 3, output_tokens: 4}
+    }});
+    const provider = createProvider({preset: 'anthropic', apiKey: 'sk-ant-test-abcdefghijkl', fetch, browser: true});
+    const res = await provider.chat({model: 'claude-sonnet-5-5', system: 's', messages: conversation(), tools});
+    const [call] = fetch.calls;
+    assert.equal(call.url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(call.init.headers['anthropic-dangerous-direct-browser-access'], 'true');
+    assert.equal(call.body.system, 's');
+    assert.equal(call.body.tools[0].input_schema.type, 'object');
+    assert.equal(call.body.messages[2].content[0].type, 'tool_result');
+    assert.equal(res.text, 'ok');
+    assert.deepEqual(res.toolCalls, [{id: 'tu1', name: 'add_numbers', args: {a: 1, b: 2}}]);
+});
+
+test('HTTP errors map to codes, keep the retry delay, and never contain the key', async () => {
+    const cases = [
+        [{status: 401, body: {error: {message: `bad key ${KEY}`}}}, 'auth'],
+        [{status: 429, body: {error: {message: 'slow down', details: [{retryDelay: '17s'}]}}}, 'rate_limit'],
+        [{status: 429, body: {error: {message: 'You exceeded your current quota, check billing'}}}, 'quota'],
+        [{status: 500, body: 'oops'}, 'server'],
+        [{status: 400, body: {error: {message: 'bad schema'}}}, 'bad_request']
+    ];
+    for (const [response, code] of cases) {
+        const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch: fakeFetch(response)});
+        await assert.rejects(provider.chat({model: 'm', messages: [{role: 'user', content: 'x'}]}), e => {
+            assert.ok(e instanceof AIError);
+            assert.equal(e.code, code);
+            assert.ok(!e.message.includes(KEY), 'key redacted');
+            if (code === 'rate_limit') assert.equal(e.retryAfter, 17);
+            return true;
+        });
+    }
+    const offline = createProvider({preset: 'gemini', apiKey: KEY, fetch: fakeFetch(new TypeError('fetch failed'))});
+    await assert.rejects(offline.chat({model: 'm', messages: []}), e => e.code === 'network');
+});
+
+test('withRetry retries rate limits but not auth errors', async () => {
+    let attempts = 0;
+    const result = await withRetry(async () => {
+        attempts++;
+        if (attempts < 3) throw new AIError('rate_limit', 'slow', {retryAfter: 0});
+        return 'done';
+    }, {baseDelayMs: 1});
+    assert.equal(result, 'done');
+    assert.equal(attempts, 3);
+    let authAttempts = 0;
+    await assert.rejects(withRetry(async () => {
+        authAttempts++;
+        throw new AIError('auth', 'no');
+    }, {baseDelayMs: 1}));
+    assert.equal(authAttempts, 1);
+});
+
+test('redact hides keys that look like API keys', () => {
+    assert.equal(redact('key sk-abcdefghijklmnop end'), 'key [key] end');
+    assert.equal(redact('x AIzaSyA1234567890abcdefghij y'), 'x [key] y');
+});
+
+test('every preset has the fields the settings screen needs', () => {
+    for (const p of PRESETS) {
+        assert.ok(p.id && p.name && p.type && p.models && p.capabilities, p.id);
+        assert.ok(['gemini', 'openai-compatible', 'anthropic'].includes(p.type), p.id);
+    }
+});
+
+test('gemini: reasoning sets thinkingLevel; openai-compatible sets reasoning_effort', async () => {
+    const g = fakeFetch({body: {candidates: [{content: {parts: [{text: 'ok'}]}, finishReason: 'STOP'}]}});
+    await createProvider({preset: 'gemini', apiKey: KEY, fetch: g}).chat({model: 'm', reasoning: 'low', messages: [{role: 'user', content: 'x'}]});
+    assert.deepEqual(g.calls[0].body.generationConfig.thinkingConfig, {thinkingLevel: 'low'});
+    const o = fakeFetch({body: {choices: [{message: {content: 'ok'}, finish_reason: 'stop'}]}});
+    await createProvider({preset: 'agnes', apiKey: 'sk-x-abcdefghijklmn', fetch: o}).chat({model: 'm', reasoning: 'low', messages: [{role: 'user', content: 'x'}]});
+    assert.equal(o.calls[0].body.reasoning_effort, 'low');
+});
+
+test('a request that takes too long fails with "timeout" instead of hanging', async () => {
+    const slowFetch = (url, init) => new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true});
+    });
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch: slowFetch});
+    // AbortSignal.timeout does not keep Node running by itself (a real socket would); keep the test alive.
+    const keepAlive = setTimeout(() => {}, 5000);
+    try {
+        await assert.rejects(provider.chat({model: 'm', timeoutMs: 50, messages: [{role: 'user', content: 'x'}]}), e => e.code === 'timeout');
+    } finally {
+        clearTimeout(keepAlive);
+    }
+});
+
+test('chatWithFallback moves to the next model when one is busy, and says which model answered', async () => {
+    resetCooldowns();
+    const fetch = fakeFetch(
+        {status: 503, body: {error: {message: 'high demand'}}},
+        {status: 503, body: {error: {message: 'high demand'}}},
+        {body: {candidates: [{content: {parts: [{text: 'hi'}]}, finishReason: 'STOP'}]}}
+    );
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    const switched = [];
+    const res = await chatWithFallback(provider, {messages: [{role: 'user', content: 'x'}]}, ['busy-model', 'ok-model'], {
+        retriesPerModel: 1, onFallback: (from, e, to) => switched.push([from, e.code, to])
+    });
+    assert.equal(res.model, 'ok-model');
+    assert.equal(res.text, 'hi');
+    assert.deepEqual(switched, [['busy-model', 'server', 'ok-model']]);
+    assert.ok(fetch.calls[0].url.includes('busy-model') && fetch.calls[2].url.includes('ok-model'));
+});
+
+test('chatWithFallback does not hide a wrong key behind other models', async () => {
+    resetCooldowns();
+    const fetch = fakeFetch({status: 401, body: {error: {message: 'bad key'}}});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'auth');
+    assert.equal(fetch.calls.length, 1);
+});
+
+test('chatWithFallback skips a busy model on the next request (cooldown) and never retries a timeout', async () => {
+    resetCooldowns();
+    let clock = 0;
+    const now = () => clock;
+    const seen = [];
+    const provider = {
+        chat: async ({model}) => {
+            seen.push(model);
+            if (model === 'slow') throw new AIError('timeout', 'too slow');
+            return {text: 'ok', toolCalls: [], finishReason: 'stop', usage: {inputTokens: 0, outputTokens: 0}};
+        }
+    };
+    const first = await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now, retriesPerModel: 2});
+    assert.equal(first.model, 'fast');
+    assert.deepEqual(seen, ['slow', 'fast'], 'the timeout was not retried');
+    seen.length = 0;
+    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now});
+    assert.deepEqual(seen, ['fast'], 'the slow model is skipped while cooling down');
+    clock += 11 * 60 * 1000;
+    seen.length = 0;
+    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now});
+    assert.deepEqual(seen, ['slow', 'fast'], 'tried again after the cooldown');
+});
