@@ -1,0 +1,23 @@
+{
+  "name": "@minidev/agent",
+  "version": "0.1.0",
+  "description": "MiniDev's AI assistant: an agent loop with tools that read, write and test Scratch projects.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"test/*.test.js\""
+  },
+  "dependencies": {
+    "@minidev/ai-providers": "0.1.0",
+    "@minidev/sb3-dsl": "0.1.0",
+    "jszip": "^3.10.1",
+    "spark-md5": "^3.0.2"
+  }
+}

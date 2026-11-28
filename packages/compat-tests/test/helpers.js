@@ -173,3 +173,43 @@ export const readProjectJson = async sb3 => {
     const zip = await JSZip.loadAsync(sb3);
     return JSON.parse(await zip.file('project.json').async('string'));
 };
+
+// ---- Agent helpers ----
+export {VanillaVM, VanillaStorage};
+
+const defaultProjectDir = path.join(editorDir, 'src', 'lib', 'default-project');
+
+/**
+ * MiniDev's default project as an agent state ({json, assets}): a white backdrop and the robot sprite.
+ * @returns {{json: object, assets: object}}
+ */
+export const robotProjectState = () => {
+    const fs = require('node:fs');
+    const svgOf = file => fs.readFileSync(path.join(defaultProjectDir, file), 'utf8');
+    const asset = file => {
+        const data = svgOf(file);
+        const assetId = createHash('md5').update(data).digest('hex');
+        return {assetId, md5ext: `${assetId}.svg`, data};
+    };
+    const backdrop = asset('cd21514d0531fdffb22204e0ec5ed84a.svg');
+    const robotA = asset('robot-a.svg');
+    const robotB = asset('robot-b.svg');
+    const costume = (a, name, cx, cy) => ({name, dataFormat: 'svg', assetId: a.assetId, md5ext: a.md5ext, rotationCenterX: cx, rotationCenterY: cy});
+    return {
+        json: {
+            targets: [
+                {isStage: true, name: 'Stage', variables: {}, lists: {}, broadcasts: {}, blocks: {}, comments: {},
+                    currentCostume: 0, costumes: [costume(backdrop, 'backdrop1', 240, 180)], sounds: [], volume: 100, layerOrder: 0,
+                    tempo: 60, videoTransparency: 50, videoState: 'on', textToSpeechLanguage: null},
+                {isStage: false, name: 'Robot', variables: {}, lists: {}, broadcasts: {}, blocks: {}, comments: {},
+                    currentCostume: 0, costumes: [costume(robotA, 'robot-a', 48, 62), costume(robotB, 'robot-b', 48, 62)],
+                    sounds: [], volume: 100, layerOrder: 1, visible: true, x: 0, y: 0, size: 100, direction: 90,
+                    draggable: false, rotationStyle: 'all around'}
+            ],
+            monitors: [],
+            extensions: [],
+            meta: {semver: '3.0.0', vm: '0.2.0', agent: 'MiniDev'}
+        },
+        assets: {[backdrop.md5ext]: backdrop.data, [robotA.md5ext]: robotA.data, [robotB.md5ext]: robotB.data}
+    };
+};

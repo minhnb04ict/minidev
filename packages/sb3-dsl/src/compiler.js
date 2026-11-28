@@ -4,9 +4,10 @@
 import {BLOCKS_BY_OPCODE, PRIMITIVE, toMenuValue} from './catalog.js';
 import {parse} from './parser.js';
 
-const ID_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!#%()*+,-./:;=?@[]^_`{|}~';
+// Letters and digits only: ids are shown to AI models, which copy them back; brackets and quotes cause mistakes.
+const ID_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
-/** Random 20-character id, like Scratch's. */
+/** Random 20-character id (Scratch accepts any string id). */
 export const randomId = () => {
     const bytes = new Uint8Array(20);
     globalThis.crypto.getRandomValues(bytes);

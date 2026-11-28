@@ -249,3 +249,37 @@ test('decompile marks scripts with unknown blocks as unsupported', () => {
     assert.equal(scripts[0].supported, false);
     assert.match(scripts[0].text, /unsupported block: music_playDrumForBeats/);
 });
+
+test('projectMap, findReferences and diffProjects', async () => {
+    const {projectMap, findReferences, diffProjects} = await import('../src/index.js');
+    const base = sampleProject();
+    const a = writeScripts(base, 'Robot', `when flag clicked
+set [score v] to (0)
+broadcast (start v)`, {idGenerator: ids}).project;
+    const b = writeScripts(a, 'Apple', `when I receive [start v]
+change [score v] by (1)
+go to (Robot v)`, {idGenerator: ids}).project;
+
+    const map = projectMap(b);
+    assert.match(map, /Sprites: Robot, Apple/);
+    assert.match(map, /Message "start": sent by Robot; received by Apple/);
+    assert.match(map, /Variables for all sprites: score = 0/);
+    assert.match(map, /- id "id\d+": when flag clicked \(3 blocks\)/);
+
+    const score = findReferences(b, 'score');
+    assert.deepEqual(score.map(r => `${r.sprite}:${r.use}`).sort(), ['Apple:writes', 'Robot:writes']);
+    const robot = findReferences(b, 'Robot');
+    assert.deepEqual(robot.map(r => `${r.sprite}:${r.opcode}`), ['Apple:motion_goto']);
+
+    // The child changes a number and adds a script by hand.
+    const edited = JSON.parse(JSON.stringify(b));
+    const apple = edited.targets.find(t => t.name === 'Apple');
+    const changeBlock = Object.values(apple.blocks).find(x => x.opcode === 'data_changevariableby');
+    changeBlock.inputs.VALUE = [1, [4, '5']];
+    const withNew = writeScripts(edited, 'Robot', 'when this sprite clicked\nnext costume', {idGenerator: ids}).project;
+    const diff = diffProjects(b, withNew);
+    assert.equal(diff.empty, false);
+    assert.deepEqual(diff.scripts.map(s => `${s.sprite}:${s.change}`).sort(), ['Apple:changed', 'Robot:added']);
+    assert.match(diff.scripts.find(s => s.change === 'changed').text, /change \[score v\] by \(5\)/);
+    assert.equal(diffProjects(b, b).empty, true);
+});

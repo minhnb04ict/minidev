@@ -100,9 +100,13 @@ export const createGeminiProvider = ({apiKey, baseUrl = DEFAULT_BASE_URL, fetch:
             };
             if (request.system) body.systemInstruction = {parts: [{text: request.system}]};
             if (request.tools && request.tools.length) {
-                body.tools = [{functionDeclarations: request.tools.map(t => ({
-                    name: t.name, description: t.description, parameters: t.parameters
-                }))}];
+                body.tools = [{functionDeclarations: request.tools.map(t => {
+                    const declaration = {name: t.name, description: t.description};
+                    // Gemini rejects an object schema without properties; a tool without arguments has none.
+                    const props = t.parameters && t.parameters.properties;
+                    if (props && Object.keys(props).length) declaration.parameters = t.parameters;
+                    return declaration;
+                })}];
             }
             if (request.temperature !== undefined) body.generationConfig.temperature = request.temperature;
             if (request.maxOutputTokens) body.generationConfig.maxOutputTokens = request.maxOutputTokens;

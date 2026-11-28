@@ -1,0 +1,112 @@
+/**
+ * What the model sees each turn, and keeping the conversation small enough.
+ *
+ * Each child message is sent as:
+ *   <project> map of the project now </project>
+ *   <child_changes> scripts the child added/changed/removed since the last AI turn </child_changes>
+ *   <notes> project notes </notes>
+ *   request
+ * Older turns keep only the request text, so the map is never sent twice.
+ */
+import {projectMap} from '@minidev/sb3-dsl';
+
+const MAX_CHANGE_TEXT = 600;
+
+export const describeChanges = diff => {
+    if (!diff || diff.empty) return '';
+    const lines = [];
+    for (const name of diff.sprites.added) lines.push(`added sprite "${name}"`);
+    for (const name of diff.sprites.removed) lines.push(`deleted sprite "${name}"`);
+    for (const s of diff.scripts) {
+        const text = s.text.length > MAX_CHANGE_TEXT ? `${s.text.slice(0, MAX_CHANGE_TEXT)}\n...` : s.text;
+        lines.push(`${s.change} script id ${JSON.stringify(s.id)} in ${s.sprite}:\n${text}`);
+    }
+    return lines.join('\n\n');
+};
+
+/**
+ * @param {{json: object}} state the project now
+ * @param {object|null} diff what the child changed since the last turn
+ * @param {string} notes
+ * @param {string} request what the child typed
+ */
+export const buildTurnMessage = (state, diff, notes, request) => {
+    const parts = [`<project>\n${projectMap(state.json)}\n</project>`];
+    const changes = describeChanges(diff);
+    if (changes) parts.push(`<child_changes>\nThe child changed these by hand since your last turn:\n${changes}\n</child_changes>`);
+    if (notes) parts.push(`<notes>\n${notes}\n</notes>`);
+    parts.push(request);
+    return parts.join('\n\n');
+};
+
+/** Rough token count (about 4 characters per token; images about 1000 tokens). */
+export const estimateTokens = messages => {
+    let chars = 0;
+    for (const m of messages) {
+        if (m.role === 'user') {
+            if (typeof m.content === 'string') chars += m.content.length;
+            else for (const p of m.content) chars += p.type === 'image' ? 4000 : p.text.length;
+        } else if (m.role === 'assistant') {
+            chars += (m.text || '').length + JSON.stringify(m.toolCalls || []).length;
+        } else {
+            chars += JSON.stringify(m.results).length;
+        }
+    }
+    return Math.ceil(chars / 4);
+};
+
+/** Index of the first message of each turn (a user message with meta.turn). */
+const turnStarts = messages => messages.map((m, i) => (m.role === 'user' && m.meta && m.meta.turn ? i : -1)).filter(i => i >= 0);
+
+/**
+ * Shrinks old turns: user messages keep only the request, long tool results become a short note,
+ * provider data (thought signatures) is dropped, images are removed.
+ * The last `keepTurns` turns are left as they are.
+ * @returns {object[]} new message list
+ */
+export const shrinkOldTurns = (messages, keepTurns = 2) => {
+    const starts = turnStarts(messages);
+    const cut = starts.length > keepTurns ? starts[starts.length - keepTurns] : 0;
+    return messages.map((m, i) => {
+        if (i >= cut) return m;
+        if (m.role === 'user') return m.meta && m.meta.request !== undefined ? {...m, content: m.meta.request} : m;
+        if (m.role === 'assistant') {
+            const {providerData, ...rest} = m;
+            return rest;
+        }
+        return {
+            ...m,
+            results: m.results.map(r => {
+                const text = typeof r.content === 'string' ? r.content : JSON.stringify(r.content);
+                return text.length > 300 ? {...r, content: {omitted: 'old result removed to save space; read again if needed'}} : r;
+            })
+        };
+    });
+};
+
+/**
+ * Replaces everything before the last `keepTurns` turns with a summary message.
+ * @param {object[]} messages
+ * @param {(oldMessages: object[]) => Promise<string>} summarize
+ */
+export const summarizeOldTurns = async (messages, summarize, keepTurns = 2) => {
+    const starts = turnStarts(messages);
+    if (starts.length <= keepTurns) return messages;
+    const cut = starts[starts.length - keepTurns];
+    const summary = await summarize(messages.slice(0, cut));
+    return [
+        {role: 'user', content: `Summary of our earlier conversation:\n${summary}`, meta: {summary: true}},
+        {role: 'assistant', text: 'OK, I remember.', toolCalls: []},
+        ...messages.slice(cut)
+    ];
+};
+
+/** Plain-text transcript of messages, for the summarizer. */
+export const transcript = messages => messages.map(m => {
+    if (m.role === 'user') return `Child: ${typeof m.content === 'string' ? m.content : m.content.filter(p => p.type === 'text').map(p => p.text).join(' ')}`;
+    if (m.role === 'assistant') {
+        const calls = (m.toolCalls || []).map(c => `[${c.name}]`).join(' ');
+        return `Assistant: ${m.text || ''} ${calls}`.trim();
+    }
+    return `Tools: ${m.results.map(r => `${r.name} ${r.isError ? 'failed' : 'ok'}`).join(', ')}`;
+}).join('\n');

@@ -6,3 +6,4 @@ export {decompile, decompileToText} from './decompiler.js';
 export {contextFromProject, readScripts, writeScripts, deleteScript} from './project.js';
 export {validateProject} from './validate.js';
 export {blockReference} from './reference.js';
+export {projectMap, findReferences, diffProjects} from './analysis.js';

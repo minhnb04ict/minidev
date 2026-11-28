@@ -59,7 +59,9 @@ export const errorFromResponse = async (response, provider, apiKey) => {
     if (status === 404) return new AIError('not_found', message, details);
     if (status === 429) {
         // Out of money/credits is not worth retrying; a per-minute limit is.
-        const quota = /quota|billing|credit|insufficient/i.test(message) && !details.retryAfter;
+        // A daily free-tier limit will not reset by waiting a minute.
+        const daily = /per ?day|PerDay|daily/i.test(message);
+        const quota = daily || (/quota|billing|credit|insufficient/i.test(message) && !details.retryAfter);
         return new AIError(quota ? 'quota' : 'rate_limit', message, details);
     }
     if (status === 402) return new AIError('quota', message, details);

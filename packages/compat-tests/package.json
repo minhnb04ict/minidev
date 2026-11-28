@@ -6,7 +6,8 @@
   "license": "GPL-3.0",
   "type": "module",
   "scripts": {
-    "test": "node --test --test-reporter=spec \"test/**/*.test.js\""
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\"",
+    "test:live": "node --env-file-if-exists=../../.env --test --test-reporter=spec \"test/live/*.test.js\""
   },
   "devDependencies": {
     "@scratch/scratch-storage": "^15.3.0",
@@ -15,6 +16,8 @@
     "scratch-parser": "^6.0.1"
   },
   "dependencies": {
-    "@minidev/sb3-dsl": "0.1.0"
+    "@minidev/sb3-dsl": "0.1.0",
+    "@minidev/agent": "0.1.0",
+    "@minidev/ai-providers": "0.1.0"
   }
 }

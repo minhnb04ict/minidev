@@ -23,9 +23,13 @@ export const PRESETS = [
         keyUrl: 'https://aistudio.google.com/apikey',
         needsKey: true,
         free: true,
-        // A model that answered reliably in testing first, then the "latest" alias, which follows Google's
-        // newest model: when the pinned one is retired, MiniDev keeps working through the alias.
-        models: {agent: ['gemini-3.5-flash', 'gemini-flash-latest'], helper: ['gemini-flash-lite-latest']},
+        // Best quality first; Flash-Lite next (fast, its own free quota); the newest "latest" alias last
+        // (often overloaded, but it keeps MiniDev working when pinned models retire).
+        // Free tier seen on 2026-11-28: gemini-3.5-flash 5 requests/minute and 20/day.
+        models: {
+            agent: ['gemini-3.5-flash', 'gemini-flash-lite-latest', 'gemini-flash-latest'],
+            helper: ['gemini-flash-lite-latest']
+        },
         reasoning: 'low',
         capabilities: {tools: true, vision: true},
         status: 'tested',

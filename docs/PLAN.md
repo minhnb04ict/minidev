@@ -278,3 +278,17 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Thời gian chờ tối đa mỗi request (mặc định 90 giây); tự thử lại khi quá tải; **model dự phòng** và ghi nhớ model đang quá tải 10 phút.
 - Kiểm thử thực tế với key Gemini (2026-11-28): `gemini-flash-latest` (bản 3.8) đang trả lỗi 503 "high demand" hoặc treo > 80 giây; `gemini-3.5-flash` với mức suy nghĩ "low" trả lời trong ~2–4 giây; các model `gemini-2.5-*` không còn cho người dùng mới. Thứ tự mặc định: `gemini-3.5-flash` → `gemini-flash-latest`; model phụ `gemini-flash-lite-latest`.
 - Test: 15 test đơn vị (fetch giả), 3 test live với Gemini thật (`npm run test:live`, chỉ chạy khi có `GEMINI_API_KEY` trong `.env`), gồm vòng gọi công cụ hai lượt.
+
+**2026-11-28: phần 3/4, `@minidev/agent` (xong, đã chạy với Gemini thật)**
+- Vòng lặp agent làm việc trên **bản nháp**; chế độ "hỏi trước" (accept/reject) và "tự làm"; điểm khôi phục và hoàn tác; chế độ gợi ý (chỉ đọc). Tài liệu: `docs/AGENT.md`.
+- 12 công cụ: bản đồ project, đọc script, tìm liên kết, thêm/thay/xóa script, tạo nhân vật và trang phục bằng SVG (có kiểm tra an toàn), chạy thử project, kế hoạch, ghi chú project, hỏi lại.
+- Trí nhớ: bản đồ project dựng lại mỗi lượt, phát hiện thay đổi trẻ tự làm, ghi chú lưu trong `.sb3`, nén hội thoại (rút gọn rồi tóm tắt bằng model phụ). Thêm vào `sb3-dsl`: `projectMap`, `findReferences`, `diffProjects`.
+- **Phát hiện khi chạy thật (2026-11-28):**
+  - Gói miễn phí Gemini: `gemini-3.5-flash` chỉ **5 request/phút và 20 request/ngày**. Đã xử lý: tự chuyển model khi hết hạn mức ngày, chờ thay vì báo lỗi khi bị giới hạn theo phút, tự học giới hạn để giãn request. Thứ tự: `gemini-3.5-flash` → `gemini-flash-lite-latest` → `gemini-flash-latest`.
+  - Gemma 4 qua Gemini API: lỗi hoặc không trả lời trong 60 giây; chưa dùng.
+  - Prompt được chỉnh để gọi nhiều công cụ trong một lượt: từ **11 lượt gọi / 88 giây** xuống **2 lượt gọi / ~3 giây** mỗi yêu cầu.
+  - Chạy thử trong Node không có renderer (chạm cạnh, va chạm không hoạt động): bộ chạy thử cảnh báo để AI không "sửa" nhầm. Editor (phần 4) sẽ chạy thử có renderer.
+  - Chất lượng: `gemini-3.5-flash` viết đúng yêu cầu "đổi trang phục khi chạm cạnh"; Flash-Lite đổi trang phục mỗi bước và không chạy thử. Cần bộ 20 yêu cầu mẫu để đo chất lượng từng model (giai đoạn 1, trước khi phát hành).
+- Test: 13 test agent (model giả), 2 test chạy thử trên scratch-vm chính thức, 1 test live 2 lượt với Gemini (đạt: giữ script trẻ tự viết, tạo nhân vật táo, biến điểm, `.sb3` hợp lệ).
+
+**Tiếp theo:** phần 4, bảng AI trong editor (cài đặt nhà cung cấp và key, chat, kế hoạch, xem trước/chấp nhận, hoàn tác, chạy thử có renderer, hồ sơ người dùng).

@@ -1,0 +1,203 @@
+/**
+ * Project-level views for an AI agent:
+ * - projectMap: a short overview of the whole project (what the agent always sees),
+ * - findReferences: every place a variable, list, message, sprite, costume or sound is used,
+ * - diffProjects: what changed between two versions (for example, what the child edited by hand).
+ */
+import {decompile} from './decompiler.js';
+import {PRIMITIVE} from './catalog.js';
+
+const targetName = t => (t.isStage ? 'Stage' : t.name);
+
+const countBlocks = (blocks, rootId) => {
+    let n = 0;
+    const stack = [rootId];
+    const seen = new Set();
+    while (stack.length) {
+        const id = stack.pop();
+        const b = blocks[id];
+        if (typeof id !== 'string' || seen.has(id) || !b || Array.isArray(b)) continue;
+        seen.add(id);
+        if (!b.shadow) n++;
+        if (b.next) stack.push(b.next);
+        for (const input of Object.values(b.inputs || {})) {
+            if (typeof input[1] === 'string') stack.push(input[1]);
+            if (typeof input[2] === 'string') stack.push(input[2]);
+        }
+    }
+    return n;
+};
+
+/** Top block id -> its script's block ids (to know which script a block belongs to). */
+const scriptOfBlock = blocks => {
+    const owner = new Map();
+    for (const [id, b] of Object.entries(blocks || {})) {
+        if (Array.isArray(b) || !b.topLevel) continue;
+        const stack = [id];
+        while (stack.length) {
+            const cur = stack.pop();
+            const blk = blocks[cur];
+            if (typeof cur !== 'string' || owner.has(cur) || !blk || Array.isArray(blk)) continue;
+            owner.set(cur, id);
+            if (blk.next) stack.push(blk.next);
+            for (const input of Object.values(blk.inputs || {})) {
+                if (typeof input[1] === 'string') stack.push(input[1]);
+                if (typeof input[2] === 'string') stack.push(input[2]);
+            }
+        }
+    }
+    return owner;
+};
+
+/** Every name a block mentions: [{kind, name}] (variables, lists, messages, menu values). */
+const namesInBlock = block => {
+    const out = [];
+    for (const [field, value] of Object.entries(block.fields || {})) {
+        if (!Array.isArray(value)) continue;
+        if (field === 'VARIABLE') out.push({kind: 'variable', name: value[0]});
+        else if (field === 'LIST') out.push({kind: 'list', name: value[0]});
+        else if (field === 'BROADCAST_OPTION') out.push({kind: 'message', name: value[0]});
+        else if (block.shadow) out.push({kind: 'menu', name: value[0]});
+        else if (field === 'PROPERTY' || field === 'BACKDROP') out.push({kind: 'menu', name: value[0]});
+    }
+    for (const input of Object.values(block.inputs || {})) {
+        for (const part of input.slice(1)) {
+            if (!Array.isArray(part)) continue;
+            if (part[0] === PRIMITIVE.variable) out.push({kind: 'variable', name: part[1]});
+            if (part[0] === PRIMITIVE.list) out.push({kind: 'list', name: part[1]});
+            if (part[0] === PRIMITIVE.broadcast) out.push({kind: 'message', name: part[1]});
+        }
+    }
+    return out;
+};
+
+const SENDS = new Set(['event_broadcast', 'event_broadcastandwait']);
+const WRITES = new Set(['data_setvariableto', 'data_changevariableby', 'data_addtolist', 'data_deleteoflist',
+    'data_deletealloflist', 'data_insertatlist', 'data_replaceitemoflist']);
+
+/**
+ * Where a name is used.
+ * @param {object} project project.json
+ * @param {string} name A variable, list, message, sprite, costume, sound or backdrop name.
+ * @returns {Array<{sprite: string, scriptId: string, script: string, opcode: string, kind: string, use: string}>}
+ *   use: 'sends' / 'receives' for messages, 'writes' / 'reads' for variables and lists, 'uses' otherwise.
+ */
+export const findReferences = (project, name) => {
+    const refs = [];
+    for (const target of project.targets) {
+        const blocks = target.blocks || {};
+        const owner = scriptOfBlock(blocks);
+        const firstLines = new Map(decompile(blocks).map(s => [s.id, s.text.split('\n')[0]]));
+        for (const [id, block] of Object.entries(blocks)) {
+            if (Array.isArray(block)) {
+                if (block[1] === name) {
+                    refs.push({sprite: targetName(target), scriptId: id, script: `(${name})`, opcode: 'data_variable', kind: 'variable', use: 'reads'});
+                }
+                continue;
+            }
+            for (const found of namesInBlock(block)) {
+                if (found.name !== name) continue;
+                // A menu shadow belongs to its parent block.
+                const realOpcode = block.shadow && block.parent && blocks[block.parent] ? blocks[block.parent].opcode : block.opcode;
+                let use = 'uses';
+                if (found.kind === 'message') use = SENDS.has(realOpcode) ? 'sends' : 'receives';
+                if (found.kind === 'variable' || found.kind === 'list') use = WRITES.has(realOpcode) ? 'writes' : 'reads';
+                const scriptId = owner.get(id) || id;
+                refs.push({
+                    sprite: targetName(target), scriptId, script: firstLines.get(scriptId) || '',
+                    opcode: realOpcode, kind: found.kind, use
+                });
+            }
+        }
+    }
+    return refs;
+};
+
+const formatValue = v => (Array.isArray(v) ? `[${v.slice(0, 5).join(', ')}${v.length > 5 ? ', ...' : ''}]` : JSON.stringify(v));
+
+/**
+ * A compact text overview of the project. Kept short on purpose: the agent reads details with tools.
+ * @param {object} project project.json
+ * @returns {string}
+ */
+export const projectMap = project => {
+    const stage = project.targets.find(t => t.isStage);
+    const sprites = project.targets.filter(t => !t.isStage);
+    const lines = [];
+    lines.push(`Sprites: ${sprites.map(s => s.name).join(', ') || '(none)'}`);
+    lines.push(`Backdrops: ${(stage.costumes || []).map(c => c.name).join(', ')}` +
+        ` (current: ${stage.costumes && stage.costumes[stage.currentCostume || 0] ? stage.costumes[stage.currentCostume || 0].name : '-'})`);
+    if (project.extensions && project.extensions.length) lines.push(`Extensions: ${project.extensions.join(', ')}`);
+
+    const vars = Object.values(stage.variables || {});
+    if (vars.length) lines.push(`Variables for all sprites: ${vars.map(v => `${v[0]} = ${formatValue(v[1])}`).join('; ')}`);
+    const lists = Object.values(stage.lists || {});
+    if (lists.length) lines.push(`Lists for all sprites: ${lists.map(l => `${l[0]} = ${formatValue(l[1])}`).join('; ')}`);
+
+    const messages = Object.values(stage.broadcasts || {});
+    for (const message of messages) {
+        const refs = findReferences(project, message).filter(r => r.kind === 'message');
+        const senders = [...new Set(refs.filter(r => r.use === 'sends').map(r => r.sprite))];
+        const receivers = [...new Set(refs.filter(r => r.use === 'receives').map(r => r.sprite))];
+        lines.push(`Message "${message}": sent by ${senders.join(', ') || 'nobody'}; received by ${receivers.join(', ') || 'nobody'}`);
+    }
+
+    for (const target of [...sprites, stage]) {
+        lines.push('');
+        if (target.isStage) {
+            lines.push('Stage:');
+        } else {
+            const costume = target.costumes[target.currentCostume || 0];
+            lines.push(`Sprite "${target.name}": x ${Math.round(target.x || 0)}, y ${Math.round(target.y || 0)}, ` +
+                `size ${Math.round(target.size || 100)}%, ${target.visible === false ? 'hidden' : 'shown'}, costume ${costume ? costume.name : '-'}`);
+            lines.push(`  costumes: ${target.costumes.map(c => c.name).join(', ')}`);
+        }
+        if ((target.sounds || []).length) lines.push(`  sounds: ${target.sounds.map(s => s.name).join(', ')}`);
+        if (!target.isStage) {
+            const localVars = Object.values(target.variables || {});
+            if (localVars.length) lines.push(`  variables for this sprite only: ${localVars.map(v => `${v[0]} = ${formatValue(v[1])}`).join('; ')}`);
+            const localLists = Object.values(target.lists || {});
+            if (localLists.length) lines.push(`  lists for this sprite only: ${localLists.map(l => l[0]).join(', ')}`);
+        }
+        const scripts = decompile(target.blocks || {});
+        if (!scripts.length) {
+            lines.push('  scripts: none');
+            continue;
+        }
+        lines.push('  scripts:');
+        for (const s of scripts) {
+            const n = countBlocks(target.blocks, s.id);
+            lines.push(`  - id ${JSON.stringify(s.id)}: ${s.text.split('\n')[0]} (${n} block${n === 1 ? '' : 's'})${s.supported ? '' : ' [has blocks the assistant cannot edit]'}`);
+        }
+    }
+    return lines.join('\n');
+};
+
+/**
+ * What changed from `before` to `after`, script by script (moving a script around is not a change).
+ * @returns {{sprites: {added: string[], removed: string[]}, scripts: Array<{sprite: string, id: string,
+ *   change: 'added'|'removed'|'changed', text: string}>, empty: boolean}}
+ */
+export const diffProjects = (before, after) => {
+    const names = p => new Set(p.targets.map(targetName));
+    const b = names(before);
+    const a = names(after);
+    const sprites = {
+        added: [...a].filter(n => !b.has(n)),
+        removed: [...b].filter(n => !a.has(n))
+    };
+    const scripts = [];
+    for (const target of after.targets) {
+        const name = targetName(target);
+        const old = before.targets.find(t => targetName(t) === name);
+        const oldScripts = new Map(old ? decompile(old.blocks || {}).map(s => [s.id, s.text]) : []);
+        const newScripts = decompile(target.blocks || {});
+        for (const s of newScripts) {
+            if (!oldScripts.has(s.id)) scripts.push({sprite: name, id: s.id, change: 'added', text: s.text});
+            else if (oldScripts.get(s.id) !== s.text) scripts.push({sprite: name, id: s.id, change: 'changed', text: s.text});
+            oldScripts.delete(s.id);
+        }
+        for (const [id, text] of oldScripts) scripts.push({sprite: name, id, change: 'removed', text});
+    }
+    return {sprites, scripts, empty: !sprites.added.length && !sprites.removed.length && !scripts.length};
+};

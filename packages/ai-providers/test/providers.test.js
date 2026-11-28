@@ -241,3 +241,47 @@ test('chatWithFallback skips a busy model on the next request (cooldown) and nev
     await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now});
     assert.deepEqual(seen, ['slow', 'fast'], 'tried again after the cooldown');
 });
+
+test('rate limits: switch model first, then wait for the retry time instead of failing, and learn the per-minute limit', async () => {
+    resetCooldowns();
+    let clock = 0;
+    const waits = [];
+    const seen = [];
+    const limited = model => new AIError('rate_limit', `Quota exceeded for metric requests per minute, limit: 2, model: ${model}`, {retryAfter: 30});
+    let aCalls = 0;
+    const aTimes = [];
+    const provider = {
+        chat: async ({model}) => {
+            seen.push(model);
+            if (model === 'a') aTimes.push(clock);
+            if (model === 'a' && aCalls++ === 0) throw limited('a');
+            if (model === 'b') throw limited('b');
+            return {text: 'ok', toolCalls: [], finishReason: 'stop', usage: {inputTokens: 0, outputTokens: 0}};
+        }
+    };
+    const options = {
+        now: () => clock,
+        sleep: async ms => {
+            clock += ms;
+        },
+        onWait: seconds => waits.push(seconds)
+    };
+    const res = await chatWithFallback(provider, {messages: []}, ['a', 'b'], options);
+    assert.equal(res.model, 'a');
+    assert.deepEqual(seen, ['a', 'b', 'a'], 'a limited -> b limited -> wait -> a');
+    assert.deepEqual(waits, [30]);
+
+    // "limit: 2" was learned (the refused request counts too): more requests are spaced out so that
+    // no 60-second window holds more than 2 requests to "a".
+    for (let i = 0; i < 3; i++) await chatWithFallback(provider, {messages: []}, ['a'], options);
+    for (const t of aTimes) {
+        assert.ok(aTimes.filter(x => x >= t && x < t + 60000).length <= 2, `too many requests after ${t} ms: ${aTimes}`);
+    }
+    assert.ok(waits.length >= 3, 'it waited instead of hitting the limit');
+});
+
+test('a daily free-tier limit is reported as "quota" (waiting a minute will not help)', async () => {
+    const fetch = fakeFetch({status: 429, body: {error: {message: 'Quota exceeded for metric generate_content_free_tier_requests per day, limit: 20', details: [{retryDelay: '40s'}]}}});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    await assert.rejects(provider.chat({model: 'm', messages: []}), e => e.code === 'quota');
+});
