@@ -12,7 +12,7 @@ import {chatWithFallback, AIError} from '@minidev/ai-providers';
 import {diffProjects, validateProject} from '@minidev/sb3-dsl';
 import {buildSystemPrompt} from './prompt.js';
 import {buildTurnMessage, estimateTokens, shrinkOldTurns, summarizeOldTurns, transcript} from './context.js';
-import {getTool, toolDefinitions} from './tools.js';
+import {getTool, toolDefinitions, pictureRequest} from './tools.js';
 import {cloneState, readNotes} from './project-state.js';
 
 const MAX_RESULT_CHARS = 12000;
@@ -143,9 +143,9 @@ export class AgentSession {
                 modified = true;
             },
             run: this.run,
-            makePicture: this.makePicture && (async (description, kind) => {
+            makePicture: this.makePicture && (async (description, kind, {reference, role} = {}) => {
                 this.emit({type: 'drawing', description, kind});
-                return this.makePicture(description, kind, {signal});
+                return this.makePicture(description, kind, {signal, reference, role});
             }),
             emit: event => this.emit(event)
         };
@@ -205,7 +205,19 @@ export class AgentSession {
 
             const results = [];
             let endTurn = false;
+            // Pictures take ~10 s each: start all the pictures of this response at once, then apply in order.
+            ctx.prefetched = new Map();
+            if (ctx.makePicture) {
+                for (const call of response.toolCalls) {
+                    const want = pictureRequest(call, draft);
+                    if (want) {
+                        ctx.prefetched.set(call.id, ctx.makePicture(want.description, want.kind, {reference: want.reference, role: want.role})
+                            .catch(e => e));
+                    }
+                }
+            }
             for (const call of response.toolCalls) {
+                ctx.callId = call.id;
                 const tool = getTool(call.name);
                 this.emit({type: 'tool_start', name: call.name, args: call.args});
                 let content;

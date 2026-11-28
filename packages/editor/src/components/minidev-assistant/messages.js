@@ -13,7 +13,7 @@ export default defineMessages({
     stop: {id: 'minidev.ai.stop', defaultMessage: 'Stop', description: 'Stop the AI'},
     welcome: {
         id: 'minidev.ai.welcome',
-        defaultMessage: 'Hi! I am Devi, your coding buddy. Tell me what you want to make, for example: "Make the robot walk back and forth" or "Add an apple that falls from the sky".',
+        defaultMessage: 'Hi! I am Devi, your coding buddy. Tell me what you want to make, for example: "Make TeRa walk back and forth" or "Add an apple that falls from the sky".',
         description: 'First message in the chat'
     },
     needsSetup: {
@@ -28,6 +28,8 @@ export default defineMessages({
         defaultMessage: 'The free AI needs a short rest. Continuing in {seconds} s...',
         description: 'Waiting because of a free-tier rate limit'
     },
+    elapsed: {id: 'minidev.ai.elapsed', defaultMessage: '{seconds} s (total {total} s)', description: 'Seconds counter while waiting'},
+    tookSeconds: {id: 'minidev.ai.tookSeconds', defaultMessage: 'Done in {seconds} s', description: 'Time a request took'},
     fallback: {id: 'minidev.ai.fallback', defaultMessage: 'That AI model is busy, trying another one...', description: 'Switching model'},
     toolMap: {id: 'minidev.ai.tool.map', defaultMessage: 'Looking at the project', description: 'Activity'},
     toolRead: {id: 'minidev.ai.tool.read', defaultMessage: 'Reading the blocks of {sprite}', description: 'Activity'},

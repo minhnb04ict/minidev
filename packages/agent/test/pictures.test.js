@@ -123,6 +123,63 @@ test('a turn that only adds a backdrop is a change, and it is applied', async ()
     assert.equal(host.state.json.targets[0].costumes[host.state.json.targets[0].currentCostume].name, 'rừng');
 });
 
+test('pictures asked in one response are drawn at the same time; new costumes match the current one', async () => {
+    const host = memoryHost();
+    const started = [];
+    const makePicture = async (description, kind, {reference} = {}) => {
+        started.push({description, at: Date.now(), reference});
+        await new Promise(resolve => setTimeout(resolve, 150));
+        return {bytes: new Uint8Array([7, 7, 7]), format: kind === 'backdrop' ? 'jpg' : 'png', width: 200, height: 200};
+    };
+    const provider = scriptedProvider([
+        {toolCalls: [
+            {id: 'a', name: 'create_sprite', args: {name: 'Mèo', svg: ROBOT_SVG}},
+            {id: 'b', name: 'add_costume', args: {sprite: 'Stage', name: 'rừng', picture: 'a forest'}},
+            {id: 'c', name: 'add_costume', args: {sprite: 'Mèo', name: 'nhảy', picture: 'the cat jumping'}}
+        ]},
+        {text: 'xong'}
+    ]);
+    const t0 = Date.now();
+    await new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture}).send('vẽ');
+    const took = Date.now() - t0;
+    assert.equal(started.length, 2);
+    assert.ok(took < 290, `two 150 ms pictures took ${took} ms: they were drawn one after the other`);
+    // "Mèo" did not exist when the response arrived, so its new costume could not be matched then;
+    // a costume for a sprite that already exists gets its current costume as reference.
+    const host2 = memoryHost();
+    host2.state = {json: JSON.parse(JSON.stringify(host.state.json)), assets: {...host.state.assets}};
+    started.length = 0;
+    const provider2 = scriptedProvider([
+        {toolCalls: [{id: 'd', name: 'add_costume', args: {sprite: 'Mèo', name: 'chạy', picture: 'the cat running'}}]},
+        {text: 'xong'}
+    ]);
+    await new AgentSession({provider: provider2, models: ['m1'], host: host2, mode: 'auto', makePicture}).send('thêm');
+    assert.equal(started[0].reference.format, 'svg');
+    assert.match(started[0].reference.data, /<svg/);
+});
+
+test('sprite sheet rules: frames are named by action/direction, kept together, and keep the pivot', async () => {
+    const host = memoryHost();
+    const makePicture = async (description, kind, {reference, role} = {}) => ({
+        bytes: new Uint8Array([description.length, 1, 2]), format: 'png', width: 256, height: 256,
+        rotationCenterX: 128, rotationCenterY: role === 'effect' ? 128 : 256, ref: reference
+    });
+    const call = (id, name, args) => ({id, name, args});
+    const provider = scriptedProvider([
+        {toolCalls: [call('a', 'create_sprite', {name: 'Mèo', picture: 'a cat', action: 'idle'})]},
+        {toolCalls: [call('b', 'add_costume', {sprite: 'Mèo', picture: 'the cat running', action: 'run'})]},
+        {toolCalls: [call('c', 'add_costume', {sprite: 'Mèo', picture: 'the cat idle, blinking', action: 'idle'})]},
+        {toolCalls: [call('d', 'add_costume', {sprite: 'Mèo', picture: 'the cat running, step 2', action: 'run'})]},
+        {text: 'xong'}
+    ]);
+    await new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture}).send('làm mèo chạy');
+    const cat = host.state.json.targets.find(t => t.name === 'Mèo');
+    assert.deepEqual(cat.costumes.map(c => c.name), [
+        'char_meo_idle_E_01', 'char_meo_idle_E_02', 'char_meo_run_E_01', 'char_meo_run_E_02'
+    ], 'frames of an action stay together, in order');
+    assert.ok(cat.costumes.every(c => c.rotationCenterX === 128 && c.rotationCenterY === 256), 'same pivot (bottom-centre)');
+});
+
 test('without a picture model, the picture option is not offered', async () => {
     let tools;
     const provider = scriptedProvider([req => {

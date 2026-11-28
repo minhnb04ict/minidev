@@ -1,3 +1,5 @@
+import MiniDevCostumeAI from '../components/minidev-costume-ai/costume-ai.jsx';
+import costumeAiStyles from '../components/minidev-costume-ai/costume-ai.css';
 import PropTypes from 'prop-types';
 import React from 'react';
 import bindAll from 'lodash.bindall';
@@ -317,12 +319,20 @@ class CostumeTab extends React.Component {
                 onExportClick={this.handleExportCostume}
                 onItemClick={this.handleSelectCostume}
             >
-                {target.costumes ?
-                    <PaintEditorWrapper
-                        selectedCostumeIndex={this.state.selectedCostumeIndex}
-                    /> :
-                    null
-                }
+                {target.costumes ? (
+                    // MiniDev: Devi can draw a new costume or fix this one, above the paint editor.
+                    <div className={costumeAiStyles.column}>
+                        <MiniDevCostumeAI
+                            vm={this.props.vm}
+                            costumeIndex={this.state.selectedCostumeIndex}
+                        />
+                        <div className={costumeAiStyles.editor}>
+                            <PaintEditorWrapper
+                                selectedCostumeIndex={this.state.selectedCostumeIndex}
+                            />
+                        </div>
+                    </div>
+                ) : null}
             </AssetPanel>
         );
     }

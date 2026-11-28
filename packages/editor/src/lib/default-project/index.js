@@ -1,10 +1,10 @@
-import projectData, {ROBOT_A_MD5, ROBOT_B_MD5} from './project-data';
+import projectData, {TERA_A_MD5, TERA_B_MD5} from './project-data';
 
 /* eslint-disable import/no-unresolved */
 import overrideDefaultProject from '!arraybuffer-loader!./override-default-project.sb3';
 import backdrop from '!raw-loader!./cd21514d0531fdffb22204e0ec5ed84a.svg';
-import costume1 from '!raw-loader!./robot-a.svg';
-import costume2 from '!raw-loader!./robot-b.svg';
+import costume1 from '!raw-loader!./tera-a.svg';
+import costume2 from '!raw-loader!./tera-b.svg';
 /* eslint-enable import/no-unresolved */
 import {TextEncoder} from '../tw-text-encoder';
 
@@ -38,12 +38,12 @@ const defaultProject = translator => {
         dataFormat: 'SVG',
         data: encoder.encode(backdrop)
     }, {
-        id: ROBOT_A_MD5,
+        id: TERA_A_MD5,
         assetType: 'ImageVector',
         dataFormat: 'SVG',
         data: encoder.encode(costume1)
     }, {
-        id: ROBOT_B_MD5,
+        id: TERA_B_MD5,
         assetType: 'ImageVector',
         dataFormat: 'SVG',
         data: encoder.encode(costume2)

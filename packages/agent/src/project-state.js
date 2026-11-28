@@ -69,9 +69,10 @@ const costumeFromPicture = (name, picture) => {
             dataFormat: picture.format,
             assetId,
             md5ext: `${assetId}.${picture.format}`,
-            // In bitmap pixels (Scratch divides by bitmapResolution).
-            rotationCenterX: Math.round(picture.width / 2),
-            rotationCenterY: Math.round(picture.height / 2)
+            // In bitmap pixels (Scratch divides by bitmapResolution). The picture maker sets the pivot
+            // from the sprite sheet rules (bottom-centre for characters); centre otherwise.
+            rotationCenterX: Number.isFinite(picture.rotationCenterX) ? picture.rotationCenterX : Math.round(picture.width / 2),
+            rotationCenterY: Number.isFinite(picture.rotationCenterY) ? picture.rotationCenterY : Math.round(picture.height / 2)
         },
         bytes: picture.bytes
     };
@@ -99,14 +100,21 @@ export const selectCostume = (state, spriteName, name) => {
     return next;
 };
 
-/** Adds a picture costume (or backdrop for "Stage"); see costumeFromPicture. */
-export const addPictureCostume = (state, spriteName, name, picture) => {
+/**
+ * Adds a picture costume (or backdrop for "Stage"); see costumeFromPicture.
+ * @param {{index?: number}} [options] where to insert it (frames of one action stay together); default: at the end
+ */
+export const addPictureCostume = (state, spriteName, name, picture, {index} = {}) => {
     const next = cloneState(state);
     const target = findTarget(next.json, spriteName);
     if (!target) throw new Error(`no sprite named "${spriteName}"`);
     if (target.costumes.some(c => c.name === name)) throw new Error(`"${spriteName}" already has a costume named "${name}"`);
     const {costume, bytes} = costumeFromPicture(name, picture);
-    target.costumes.push(costume);
+    const at = Number.isInteger(index) ? Math.max(0, Math.min(index, target.costumes.length)) : target.costumes.length;
+    const shown = target.costumes[target.currentCostume || 0];
+    target.costumes.splice(at, 0, costume);
+    // Keep showing the same costume after the insert.
+    if (shown) target.currentCostume = target.costumes.indexOf(shown);
     next.assets[costume.md5ext] = bytes;
     return next;
 };

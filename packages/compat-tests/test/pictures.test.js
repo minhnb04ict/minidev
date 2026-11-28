@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
 import {createSprite, addPictureCostume, toSb3} from '@minidev/agent';
-import {createVanillaVM, parseSb3, robotProjectState} from './helpers.js';
+import {createVanillaVM, parseSb3, defaultProjectState} from './helpers.js';
 
 const crcTable = Array.from({length: 256}, (_, n) => {
     let c = n;
@@ -50,7 +50,7 @@ const makePng = (width, height) => {
 
 test('a sprite drawn by a picture model (PNG, double resolution) opens in vanilla Scratch', async () => {
     const png = makePng(240, 200);
-    let state = createSprite(robotProjectState(), {name: 'Táo', picture: {bytes: png, format: 'png', width: 240, height: 200}, x: 50});
+    let state = createSprite(defaultProjectState(), {name: 'Táo', picture: {bytes: png, format: 'png', width: 240, height: 200}, x: 50});
     state = addPictureCostume(state, 'Táo', 'táo-2', {bytes: makePng(200, 240), format: 'png', width: 200, height: 240});
     const sb3 = Buffer.from(await toSb3(state));
     await parseSb3(sb3);

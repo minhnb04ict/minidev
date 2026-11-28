@@ -35,6 +35,19 @@ test('Gemini, Agnes and chat-image answers are read; requests have the right sha
     assert.deepEqual(o.calls[0].body.modalities, ['image', 'text']);
 });
 
+test('reference pictures are sent to every kind of picture model', async () => {
+    const ref = {mimeType: 'image/png', data: 'UkVG'};
+    const g = fakeFetch({body: {candidates: [{content: {parts: [{inlineData: {mimeType: 'image/png', data: 'QQ=='}}]}}]}});
+    await generateImage({baseUrl: 'https://g', apiKey: 'AIzaFAKE1234567890', fetch: g}, {model: 'm', api: 'gemini'}, {prompt: 'p', images: [ref]});
+    assert.deepEqual(g.calls[0].body.contents[0].parts[0], {inlineData: ref});
+    const a = fakeFetch({body: {data: [{b64_json: 'QQ=='}]}});
+    await generateImage({baseUrl: 'https://a', apiKey: 'sk-fake-abcdefghij', fetch: a}, {model: 'm', api: 'agnes'}, {prompt: 'p', images: [ref]});
+    assert.deepEqual(a.calls[0].body.extra_body.image, ['data:image/png;base64,UkVG']);
+    const o = fakeFetch({body: {choices: [{message: {images: [{image_url: {url: 'data:image/png;base64,QQ=='}}]}}]}});
+    await generateImage({baseUrl: 'https://o', apiKey: 'sk-fake-abcdefghij', fetch: o}, {model: 'm', api: 'chat-image'}, {prompt: 'p', images: [ref]});
+    assert.equal(o.calls[0].body.messages[0].content[1].image_url.url, 'data:image/png;base64,UkVG');
+});
+
 test('picture service: free models of every provider first, paid only when allowed, busy ones skipped', async () => {
     const seen = [];
     const fetch = async url => {

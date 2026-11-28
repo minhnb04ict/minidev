@@ -11,10 +11,10 @@ let messages = defineMessages({
 
 messages = {...messages, ...sharedMessages};
 
-// MiniDev: md5 of robot-a.svg / robot-b.svg. Update these if the files change
+// MiniDev: md5 of tera-a.svg / tera-b.svg. Update these if the files change
 // (the compat tests check that they match).
-export const ROBOT_A_MD5 = '383b769f0fd9e190543376958fae6abe';
-export const ROBOT_B_MD5 = 'a5125bfba6623b0bdf2e8ad564331005';
+export const TERA_A_MD5 = '141447269c883ea75444221d07297090';
+export const TERA_B_MD5 = '54d9c7078d3106da51bcbc2166ce0dcc';
 
 // use the default message if a translation function is not passed
 const defaultTranslator = msgObj => msgObj.defaultMessage;
@@ -56,8 +56,8 @@ const projectData = translateFunction => {
             },
             {
                 isStage: false,
-                // MiniDev: the default sprite is an astronaut robot.
-                name: 'Robot',
+                // MiniDev: the default sprite is TeRa, a cute tech bunny.
+                name: 'TeRa',
                 variables: {},
                 lists: {},
                 broadcasts: {},
@@ -66,22 +66,22 @@ const projectData = translateFunction => {
                 currentCostume: 0,
                 costumes: [
                     {
-                        assetId: ROBOT_A_MD5,
-                        name: 'robot-a',
+                        assetId: TERA_A_MD5,
+                        name: 'char_tera_idle_S_01',
                         bitmapResolution: 1,
-                        md5ext: `${ROBOT_A_MD5}.svg`,
+                        md5ext: `${TERA_A_MD5}.svg`,
                         dataFormat: 'svg',
-                        rotationCenterX: 48,
-                        rotationCenterY: 62
+                        rotationCenterX: 55,
+                        rotationCenterY: 88
                     },
                     {
-                        assetId: ROBOT_B_MD5,
-                        name: 'robot-b',
+                        assetId: TERA_B_MD5,
+                        name: 'char_tera_wave_S_01',
                         bitmapResolution: 1,
-                        md5ext: `${ROBOT_B_MD5}.svg`,
+                        md5ext: `${TERA_B_MD5}.svg`,
                         dataFormat: 'svg',
-                        rotationCenterX: 48,
-                        rotationCenterY: 62
+                        rotationCenterX: 55,
+                        rotationCenterY: 88
                     }
                 ],
                 sounds: [],

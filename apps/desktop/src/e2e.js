@@ -186,3 +186,59 @@ const runLayoutE2E = async (win, sizes) => {
 };
 
 module.exports.runLayoutE2E = runLayoutE2E;
+
+/**
+ * Costume tab: Devi draws a new costume (same character), then fixes it with a comment.
+ * @param {Electron.BrowserWindow} win
+ * @param {{provider: string, apiKey: string, steps: Array<{action: 'add'|'edit', text: string}>, shots: string}} options
+ */
+const runCostumeE2E = async (win, {provider, apiKey, steps, shots}) => {
+    const js = code => win.webContents.executeJavaScript(code);
+    await js(`
+        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: ${JSON.stringify(provider)}, mode: 'ask'}));
+        localStorage.setItem('minidev:ai-panel-open', 'false');
+        sessionStorage.setItem('minidev:ai-key:' + ${JSON.stringify(provider)}, ${JSON.stringify(apiKey)});
+        true`);
+    win.webContents.reload();
+    await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    for (let i = 0; i < 60 && !(await js('!!document.querySelector(".blocklyWorkspace")')); i++) await sleep(500);
+    await sleep(1500);
+    // The Costumes tab is the second tab.
+    await js('document.querySelectorAll(\'[role="tab"]\')[1].click(); true');
+    for (let i = 0; i < 30 && !(await js('!!document.querySelector(\'[data-minidev="costume-ai"]\')')); i++) await sleep(500);
+    const costumeCount = () => js('document.querySelectorAll(\'[class*="sprite-selector-item_sprite-selector-item"]\').length');
+    const rows = [];
+    for (const [n, step] of steps.entries()) {
+        const before = await costumeCount();
+        await js(`(() => {
+            const box = document.querySelector('[data-minidev="costume-ai"] input');
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+            setter.call(box, ${JSON.stringify(step.text)});
+            box.dispatchEvent(new Event('input', {bubbles: true}));
+            document.querySelector('[data-minidev="costume-ai-${step.action}"]').click();
+            return true;
+        })()`);
+        const started = Date.now();
+        let state = {};
+        while (Date.now() - started < 240000) {
+            state = await js(`({
+                preview: !!document.querySelector('[data-minidev="costume-ai-preview"]'),
+                text: document.querySelector('[data-minidev="costume-ai"]').innerText
+            })`);
+            if (state.preview || /lỗi|không|Error|No picture|Chưa có/i.test(state.text.split('\n').slice(1).join(' '))) break;
+            await sleep(1000);
+        }
+        const seconds = Math.round((Date.now() - started) / 1000);
+        if (state.preview) {
+            fs.writeFileSync(`${shots}/costume-${n}-preview.png`, (await win.webContents.capturePage()).toPNG());
+            await js('document.querySelector(\'[data-minidev="costume-ai-use"]\').click(); true');
+            await sleep(2500);
+        }
+        fs.writeFileSync(`${shots}/costume-${n}-after.png`, (await win.webContents.capturePage()).toPNG());
+        rows.push({step: step.action, seconds, preview: state.preview, costumesBefore: before, costumesAfter: await costumeCount(),
+            bar: state.text.replace(/\n/g, ' | ').slice(0, 200)});
+    }
+    return rows;
+};
+
+module.exports.runCostumeE2E = runCostumeE2E;

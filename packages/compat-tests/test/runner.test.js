@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {writeScripts} from '@minidev/sb3-dsl';
 import {createVmRunner, createSprite} from '@minidev/agent';
-import {VanillaVM, VanillaStorage, robotProjectState} from './helpers.js';
+import {VanillaVM, VanillaStorage, defaultProjectState} from './helpers.js';
 
 const run = createVmRunner({VirtualMachine: VanillaVM, Storage: VanillaStorage});
 
@@ -14,8 +14,8 @@ const withScripts = (state, sprite, code) => {
 };
 
 test('run_project reports positions, variables, speech, clones and key presses', async () => {
-    let state = robotProjectState();
-    state = withScripts(state, 'Robot', `when flag clicked
+    let state = defaultProjectState();
+    state = withScripts(state, 'TeRa', `when flag clicked
 set [điểm v] to (0)
 go to x: (0) y: (0)
 say [Bắt đầu!]
@@ -27,18 +27,18 @@ forever
   end
 end`);
     const report = await run(state, {seconds: 1.5, actions: [{at: 0.3, key: 'left arrow', hold: 0.5}]});
-    const robot = report.sprites.find(s => s.name === 'Robot');
-    assert.ok(robot.x < -50, `robot moved left while the key was held (x = ${robot.x})`);
+    const tera = report.sprites.find(s => s.name === 'TeRa');
+    assert.ok(tera.x < -50, `TeRa moved left while the key was held (x = ${tera.x})`);
     assert.ok(Number(report.variables['điểm']) > 5);
-    assert.deepEqual(report.said[0].sprite, 'Robot');
+    assert.deepEqual(report.said[0].sprite, 'TeRa');
     assert.equal(report.said[0].say, 'Bắt đầu!');
-    assert.equal(robot.clones, 1);
+    assert.equal(tera.clones, 1);
     assert.equal(report.stillRunning, true, 'the forever loop is still running');
     assert.equal(report.timeline.length, 1);
 });
 
 test('run_project clicks sprites, and warns when nothing starts on the green flag', async () => {
-    let state = createSprite(robotProjectState(), {
+    let state = createSprite(defaultProjectState(), {
         name: 'Nút',
         svg: '<svg width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#22b8cf"/></svg>'
     });

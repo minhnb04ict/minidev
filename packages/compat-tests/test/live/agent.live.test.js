@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {createProvider, getPreset} from '@minidev/ai-providers';
 import {AgentSession, createVmRunner, toSb3} from '@minidev/agent';
 import {readScripts, writeScripts, validateProject} from '@minidev/sb3-dsl';
-import {VanillaVM, VanillaStorage, robotProjectState, parseSb3} from '../helpers.js';
+import {VanillaVM, VanillaStorage, defaultProjectState, parseSb3} from '../helpers.js';
 
 // Provider under test: MINIDEV_LIVE_PROVIDER=gemini (default) or agnes.
 const providerId = process.env.MINIDEV_LIVE_PROVIDER || 'gemini';
@@ -42,7 +42,7 @@ const describeEvent = e => {
 };
 
 test(`agent live (${providerId}): two turns of building a game, with a hand edit in between`, {skip, timeout: 600000}, async () => {
-    const host = memoryHost(robotProjectState());
+    const host = memoryHost(defaultProjectState());
     const session = new AgentSession({
         provider: createProvider({preset: providerId, apiKey}),
         models: preset.models.agent,
@@ -59,27 +59,27 @@ test(`agent live (${providerId}): two turns of building a game, with a hand edit
 
     // ---- Turn 1 ----
     let started = Date.now();
-    const first = await session.send('Khi bấm cờ xanh, cho Robot đi qua lại trên sân khấu, chạm cạnh thì quay lại và đổi trang phục.');
+    const first = await session.send('Khi bấm cờ xanh, cho TeRa đi qua lại trên sân khấu, chạm cạnh thì quay lại và đổi trang phục.');
     log(`turn 1: ${first.steps} model calls, ${((Date.now() - started) / 1000).toFixed(1)} s, model ${first.model}`);
     log(`answer: ${first.text.replace(/\n/g, ' ').slice(0, 300)}`);
     assert.equal(first.modified, true, 'the project was changed');
     assert.deepEqual(first.issues, []);
-    const robotScripts = readScripts(host.state.json, 'Robot');
-    log(`Robot scripts:\n${robotScripts.map(s => s.text).join('\n\n')}`);
-    assert.ok(robotScripts.some(s => s.text.startsWith('when flag clicked')));
+    const robotScripts = readScripts(host.state.json, 'TeRa');
+    log(`TeRa scripts:\n${robotScripts.map(s => s.text).join('\n\n')}`);
+    assert.ok(teraScripts.some(s => s.text.startsWith('when flag clicked')));
     const report = await run(host.state, {seconds: 3});
-    const robot = report.sprites.find(s => s.name === 'Robot');
-    const xs = report.timeline.map(t => t.positions.Robot[0]);
-    log(`robot x over time: ${xs.join(', ')} -> ${robot.x}`);
-    assert.ok(new Set(xs.concat(robot.x)).size > 1, 'the robot moves');
+    const tera = report.sprites.find(s => s.name === 'TeRa');
+    const xs = report.timeline.map(t => t.positions.TeRa[0]);
+    log(`TeRa x over time: ${xs.join(', ')} -> ${tera.x}`);
+    assert.ok(new Set(xs.concat(tera.x)).size > 1, 'the robot moves');
 
     // ---- The child edits by hand: a click script ----
-    host.state = {...host.state, json: writeScripts(host.state.json, 'Robot', 'when this sprite clicked\nsay [Chào bạn!] for (1) seconds').project};
-    const childScript = readScripts(host.state.json, 'Robot').find(s => s.text.startsWith('when this sprite clicked'));
+    host.state = {...host.state, json: writeScripts(host.state.json, 'TeRa', 'when this sprite clicked\nsay [Chào bạn!] for (1) seconds').project};
+    const childScript = readScripts(host.state.json, 'TeRa').find(s => s.text.startsWith('when this sprite clicked'));
 
     // ---- Turn 2 ----
     started = Date.now();
-    const second = await session.send('Thêm một quả táo rơi từ trên xuống ở chỗ ngẫu nhiên. Robot chạm táo thì được cộng 1 điểm và táo rơi lại từ trên. Bạn có thấy mình vừa thêm gì không?');
+    const second = await session.send('Thêm một quả táo rơi từ trên xuống ở chỗ ngẫu nhiên. TeRa chạm táo thì được cộng 1 điểm và táo rơi lại từ trên. Bạn có thấy mình vừa thêm gì không?');
     log(`turn 2: ${second.steps} model calls, ${((Date.now() - started) / 1000).toFixed(1)} s, model ${second.model}`);
     log(`answer: ${second.text.replace(/\n/g, ' ').slice(0, 400)}`);
     assert.equal(second.modified, true);
@@ -88,7 +88,7 @@ test(`agent live (${providerId}): two turns of building a game, with a hand edit
     const sprites = host.state.json.targets.filter(t => !t.isStage).map(t => t.name);
     log(`sprites: ${sprites.join(', ')}`);
     assert.ok(sprites.length >= 2, 'a new sprite (the apple) was created');
-    const stillThere = readScripts(host.state.json, 'Robot').find(s => s.id === childScript.id);
+    const stillThere = readScripts(host.state.json, 'TeRa').find(s => s.id === childScript.id);
     assert.ok(stillThere, 'the child\'s own script is kept');
     assert.equal(stillThere.text, childScript.text);
     const vars = Object.values(host.state.json.targets[0].variables).map(v => v[0]);

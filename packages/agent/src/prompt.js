@@ -48,6 +48,13 @@ ${canDraw ? `- For characters, animals, objects and backdrops, use "picture": de
   (what it is, colours, pose). A picture model draws it in a consistent cartoon style and removes the background.
   Give the same character's other costumes a matching description (same colours and outfit, different pose).
 - When the child asks to change the backdrop (or a costume), set make_current so it shows right away.
+- Sprite sheet rules (frames = costumes): every frame of a character has the same cell size and pivot (handled
+  for you); say what each frame is with action (idle, walk, run, jump, attack...) and direction (side view faces E,
+  turned left by code with the left-right rotation style; top-down uses S, W, E, N). Draw all frames of an animation
+  with the same description of the character plus the pose. Do not rely on mirroring when the character is
+  asymmetric (a weapon in one hand, a scar on one side, text on clothes): draw both directions then. Costume names
+  follow {category}_{entity}_{action}_{direction}_{frame}, like char_tera_jump_S_02; use these names in
+  "switch costume to" blocks.
 - Use "svg" for very simple shapes (a ball, a line, a button) or if the picture model fails.
 ` : ''}- SVG drawings: flat, colourful cartoon shapes, outlined, no text, no photos.
   Sprites usually 40-150 px wide; backdrops 480x360. Use a viewBox and keep shapes simple.

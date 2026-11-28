@@ -9,13 +9,13 @@ import classNames from 'classnames';
 import {connect} from 'react-redux';
 import {injectIntl, intlShape} from 'react-intl';
 import {AgentSession} from '@minidev/agent';
-import {createProvider, getPreset, modelsForAssistant} from '@minidev/ai-providers';
+import {getPreset} from '@minidev/ai-providers';
 import {getIsShowingProject} from '../../reducers/project-state';
 import {setStageSize} from '../../reducers/stage-size';
 import {STAGE_SIZE_MODES} from '../../lib/layout-constants';
 import {createVmHost} from '../../lib/minidev/ai/vm-host';
 import {createEditorRunner} from '../../lib/minidev/ai/editor-runner';
-import {createPictureService, createPictureMaker} from '../../lib/minidev/ai/picture-maker';
+import {getAiServices, resetAiServices} from '../../lib/minidev/ai/ai-services';
 import {loadSettings, getApiKey, hasPin, checkPin} from '../../lib/minidev/ai/settings';
 import SettingsForm from './settings-form.jsx';
 import RichText from './rich-text.jsx';
@@ -75,6 +75,9 @@ class MiniDevAssistant extends React.Component {
             items: [item('ai', {text: props.intl.formatMessage(messages.welcome)})],
             plan: null,
             activity: null,
+            activitySince: 0, // when the current step started (for the seconds counter)
+            turnSince: 0, // when the request was sent
+            now: 0,
             waiting: 0,
             pending: null,
             canUndo: false,
@@ -183,6 +186,7 @@ class MiniDevAssistant extends React.Component {
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleResize);
         cancelAnimationFrame(this.relayoutFrame);
+        clearInterval(this.clock);
         clearInterval(this.waitTimer);
         if (this.abort) this.abort.abort();
     }
@@ -204,20 +208,13 @@ class MiniDevAssistant extends React.Component {
     }
     async getSession () {
         if (this.session) return this.session;
-        const {settings} = this.state;
-        const preset = getPreset(settings.preset);
-        const apiKey = preset.needsKey ? await getApiKey(preset.id) : '';
-        const provider = createProvider({preset: preset.id, apiKey, baseUrl: settings.baseUrl || undefined, browser: true});
-        // A model chosen in settings goes first; the defaults stay as a fallback if it cannot be used.
-        let models = settings.model ? [settings.model, ...preset.models.agent.filter(m => m !== settings.model)] : preset.models.agent;
-        if (preset.discoverFreeModels) models = [...models, ...(await this.freeModels(provider, models))];
-        // Pictures: free picture models of every provider with a saved key (paid ones only if allowed).
-        const pictures = await createPictureService({allowPaid: settings.paidPictures});
+        const services = await getAiServices();
+        const {settings, preset} = services;
         this.session = new AgentSession({
-            provider,
-            models,
-            makePicture: pictures.available ? createPictureMaker(pictures, this.handleEvent) : undefined,
-            helperModels: preset.models.helper,
+            provider: services.provider,
+            models: services.models,
+            makePicture: services.makePictureWith(this.handleEvent) || undefined,
+            helperModels: services.helperModels,
             reasoning: preset.reasoning,
             host: this.host,
             run: this.runner,
@@ -229,14 +226,17 @@ class MiniDevAssistant extends React.Component {
         });
         return this.session;
     }
-    /** The provider's current free models that can call tools (the list changes often), as extra fallbacks. */
-    async freeModels (provider, already) {
-        try {
-            const free = modelsForAssistant(await provider.listModels()).filter(m => m.free && m.tools);
-            return free.map(m => m.id).filter(id => !already.includes(id)).slice(0, 5);
-        } catch (e) {
-            return [];
-        }
+    /** Shows a step the assistant is doing, and restarts its seconds counter. */
+    setActivity (text) {
+        this.setState({activity: text, activitySince: Date.now()});
+    }
+    startClock () {
+        clearInterval(this.clock);
+        this.setState({now: Date.now(), turnSince: Date.now(), activitySince: Date.now()});
+        this.clock = setInterval(() => this.setState({now: Date.now()}), 1000);
+    }
+    stopClock () {
+        clearInterval(this.clock);
     }
     addItem (type, data) {
         this.setState(state => ({items: [...state.items, item(type, data)]}));
@@ -245,7 +245,7 @@ class MiniDevAssistant extends React.Component {
         const {intl} = this.props;
         switch (event.type) {
         case 'thinking':
-            this.setState({activity: intl.formatMessage(messages.thinking)});
+            this.setActivity(intl.formatMessage(messages.thinking));
             break;
         case 'message':
             this.addItem('ai', {text: event.text});
@@ -256,7 +256,7 @@ class MiniDevAssistant extends React.Component {
         case 'tool_start': {
             const text = describeTool(intl, event.name, event.args || {});
             if (text) {
-                this.setState({activity: text});
+                this.setActivity(text);
                 this.addItem('activity', {text});
             }
             break;
@@ -269,7 +269,7 @@ class MiniDevAssistant extends React.Component {
             break;
         case 'drawing': {
             const text = intl.formatMessage(messages.drawing);
-            this.setState({activity: text});
+            this.setActivity(text);
             this.addItem('activity', {text});
             break;
         }
@@ -303,6 +303,7 @@ class MiniDevAssistant extends React.Component {
             items: [...state.items, item('user', {text})],
             activity: intl.formatMessage(messages.thinking)
         }));
+        this.startClock();
         this.abort = new AbortController();
         try {
             const session = await this.getSession();
@@ -325,6 +326,9 @@ class MiniDevAssistant extends React.Component {
             this.addItem('error', {text: describeError(intl, e)});
         } finally {
             clearInterval(this.waitTimer);
+            this.stopClock();
+            const seconds = Math.round((Date.now() - this.state.turnSince) / 1000);
+            this.addItem('notice', {text: intl.formatMessage(messages.tookSeconds, {seconds})});
             this.setState({busy: false, activity: null, waiting: 0});
             this.abort = null;
         }
@@ -390,6 +394,7 @@ class MiniDevAssistant extends React.Component {
         this.setState({view: 'chat'});
     }
     async handleSaved (settings) {
+        resetAiServices();
         this.session = null; // new settings, new session
         this.setState({settings, view: 'chat', plan: null, pending: null, canUndo: false});
         await this.refreshKey();
@@ -465,6 +470,12 @@ class MiniDevAssistant extends React.Component {
                         <div className={styles.working}>
                             <span className={styles.spinner} />
                             {waiting > 0 ? intl.formatMessage(messages.waiting, {seconds: waiting}) : activity}
+                            <span className={styles.elapsed}>
+                                {intl.formatMessage(messages.elapsed, {
+                                    seconds: Math.max(0, Math.floor((this.state.now - this.state.activitySince) / 1000)),
+                                    total: Math.max(0, Math.floor((this.state.now - this.state.turnSince) / 1000))
+                                })}
+                            </span>
                         </div>
                     )}
                 </div>

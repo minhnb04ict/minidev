@@ -28,5 +28,5 @@ dependencies only and are not shipped in the web app or the desktop app.
 
 ## Assets
 
-- `assets/brand/logo.svg`, the generated icons and the default astronaut robot sprite
-  (`packages/editor/src/lib/default-project/robot-*.svg`) are original MiniDev artwork.
+- `assets/brand/logo.svg`, the generated icons and the default sprite TeRa, the tech bunny
+  (`packages/editor/src/lib/default-project/tera-*.svg`) are original MiniDev artwork.

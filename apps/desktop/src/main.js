@@ -96,6 +96,25 @@ const createWindow = () => {
 
     win.loadURL(`${APP_ORIGIN}/editor.html`);
     if (process.env.MINIDEV_SMOKE_TEST) runSmokeTest(win, process.env.MINIDEV_SMOKE_TEST);
+    if (process.env.MINIDEV_E2E_COSTUME) {
+        // Local check of Devi in the Costumes tab (needs a picture provider key): MINIDEV_E2E_COSTUME=agnes
+        win.webContents.once('did-finish-load', async () => {
+            const {runCostumeE2E} = require('./e2e');
+            const provider = process.env.MINIDEV_E2E_COSTUME;
+            const rows = await runCostumeE2E(win, {
+                provider,
+                apiKey: (provider === 'agnes' ? (process.env.AGNES_API_KEY || process.env.Agnes_API_KEY) : process.env.GEMINI_API_KEY) || '',
+                shots: process.env.MINIDEV_E2E_SHOTS || '.',
+                steps: [
+                    {action: 'add', text: 'nhảy lên cao, hai tay giơ lên vui vẻ'},
+                    {action: 'edit', text: 'đổi kính bảo hộ thành màu đỏ'}
+                ]
+            });
+            // eslint-disable-next-line no-console
+            for (const row of rows) console.log(`COSTUME ${JSON.stringify(row)}`);
+            app.exit(0);
+        });
+    }
     if (process.env.MINIDEV_E2E_LAYOUT) {
         // Local/CI check of the responsive layout: MINIDEV_E2E_LAYOUT=1100x700,1366x768,...
         win.webContents.once('did-finish-load', async () => {

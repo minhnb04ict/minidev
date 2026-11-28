@@ -33,13 +33,17 @@ const fetchAsBase64 = async (fetchImpl, url, signal) => {
  * Makes one picture with one model.
  * @param {{baseUrl: string, apiKey: string, fetch?: typeof fetch, providerId?: string}} connection
  * @param {{model: string, api: string}} imageModel
- * @param {{prompt: string, aspect?: '1:1'|'4:3', signal?: AbortSignal, timeoutMs?: number}} request
+ * @param {{prompt: string, aspect?: '1:1'|'4:3', images?: Array<{mimeType: string, data: string}>,
+ *   signal?: AbortSignal, timeoutMs?: number}} request
+ *   images: reference pictures (base64) to keep a character the same, or a picture to edit
  * @returns {Promise<{mimeType: string, data: string}>} base64 picture
  */
 export const generateImage = async (connection, imageModel, request) => {
     const {baseUrl, apiKey, fetch: fetchImpl = globalThis.fetch, providerId = 'image'} = connection;
     const base = baseUrl.replace(/\/$/, '');
     const aspect = request.aspect || '1:1';
+    const references = request.images || [];
+    const dataUrl = img => `data:${img.mimeType};base64,${img.data}`;
     const signal = requestSignal(request.signal, request.timeoutMs || DEFAULT_TIMEOUT_MS);
     const post = async (url, headers, body) => {
         const response = await safeFetch(fetchImpl, url, {
@@ -51,7 +55,10 @@ export const generateImage = async (connection, imageModel, request) => {
 
     if (imageModel.api === 'gemini') {
         const json = await post(`${base}/models/${encodeURIComponent(imageModel.model)}:generateContent`, {'x-goog-api-key': apiKey}, {
-            contents: [{role: 'user', parts: [{text: request.prompt}]}],
+            contents: [{role: 'user', parts: [
+                ...references.map(img => ({inlineData: {mimeType: img.mimeType, data: img.data}})),
+                {text: request.prompt}
+            ]}],
             generationConfig: {responseModalities: ['TEXT', 'IMAGE'], imageConfig: {aspectRatio: aspect}}
         });
         const parts = (json.candidates && json.candidates[0] && json.candidates[0].content && json.candidates[0].content.parts) || [];
@@ -66,7 +73,10 @@ export const generateImage = async (connection, imageModel, request) => {
             prompt: request.prompt,
             size: '1K',
             ratio: aspect,
-            extra_body: {response_format: 'b64_json'}
+            extra_body: {
+                response_format: 'b64_json',
+                ...(references.length ? {image: references.map(dataUrl)} : {})
+            }
         });
         const item = (json.data || [])[0] || {};
         if (item.b64_json) return {mimeType: 'image/png', data: item.b64_json};
@@ -78,7 +88,10 @@ export const generateImage = async (connection, imageModel, request) => {
         const json = await post(`${base}/chat/completions`, {authorization: `Bearer ${apiKey}`}, {
             model: imageModel.model,
             modalities: ['image', 'text'],
-            messages: [{role: 'user', content: `${request.prompt} (aspect ratio ${aspect})`}]
+            messages: [{role: 'user', content: [
+                {type: 'text', text: `${request.prompt} (aspect ratio ${aspect})`},
+                ...references.map(img => ({type: 'image_url', image_url: {url: dataUrl(img)}}))
+            ]}]
         });
         const message = (json.choices && json.choices[0] && json.choices[0].message) || {};
         const image = (message.images || [])[0];
