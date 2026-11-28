@@ -1,0 +1,22 @@
+{
+  "short_name": "MiniDev",
+  "name": "MiniDev",
+  "description": "Free, open-source block coding for kids with an AI assistant. Compatible with Scratch 3 (.sb3).",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "images/192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "images/512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ],
+  "start_url": "editor.html",
+  "background_color": "#333333",
+  "display": "standalone",
+  "theme_color": "#7C5CFF"
+}

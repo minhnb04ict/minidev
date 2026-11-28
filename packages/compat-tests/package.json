@@ -1,0 +1,17 @@
+{
+  "name": "@minidev/compat-tests",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Checks that .sb3 files saved by MiniDev open and run in vanilla Scratch 3. Uses the official scratch-vm only for testing; it is not shipped.",
+  "license": "GPL-3.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@scratch/scratch-storage": "^15.3.0",
+    "@scratch/scratch-vm": "^15.3.0",
+    "jszip": "^3.10.2",
+    "scratch-parser": "^6.0.1"
+  }
+}

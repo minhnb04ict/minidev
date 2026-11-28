@@ -1,0 +1,22 @@
+{
+  "name": "minidev",
+  "private": true,
+  "version": "0.1.0",
+  "description": "MiniDev: free, open-source block coding for kids with an AI assistant. Projects are compatible with Scratch 3 (.sb3).",
+  "license": "GPL-3.0",
+  "workspaces": [
+    "apps/desktop",
+    "packages/compat-tests"
+  ],
+  "scripts": {
+    "setup": "npm install && npm ci --prefix packages/editor",
+    "dev": "npm start --prefix packages/editor",
+    "build:web": "node scripts/build-editor.mjs",
+    "desktop": "npm start -w @minidev/desktop",
+    "test:compat": "npm test -w @minidev/compat-tests",
+    "test": "npm run test:compat"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Build web app + compatibility tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/editor/package-lock.json
+
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix packages/editor
+
+      - name: Build web app
+        run: npm run build:web
+
+      - name: .sb3 compatibility tests (vanilla scratch-vm)
+        run: npm test
+
+      - name: Desktop unit tests
+        run: npm test -w @minidev/desktop
+
+      - name: Upload web build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: packages/editor/build
+          retention-days: 7
+
+  desktop-smoke:
+    name: Desktop smoke test (Windows)
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: packages/editor/build
+
+      - name: Launch MiniDev desktop and check the editor renders
+        run: npm run desktop
+        env:
+          MINIDEV_SMOKE_TEST: ${{ runner.temp }}/desktop-smoke.png
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-smoke-screenshot
+          path: ${{ runner.temp }}/desktop-smoke.png
+          retention-days: 7

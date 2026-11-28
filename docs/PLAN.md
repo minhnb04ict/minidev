@@ -1,0 +1,259 @@
+# MiniDev: Kế hoạch dự án (v1.1)
+
+> Trạng thái: **đã duyệt**. Giai đoạn 0 xong phần kỹ thuật (xem mục 12). Còn chờ: commit, đẩy lên GitHub, kiểm tra tên/thương hiệu.
+> Cập nhật: 2026-11-28
+
+## 1. Tầm nhìn
+
+**MiniDev** là môi trường lập trình kéo thả cho trẻ em, **mở mã nguồn và miễn phí**, có **trợ lý AI dạng agent** hoạt động giống Claude Code. Trẻ mô tả bằng lời nói hoặc chữ. AI lập kế hoạch, viết khối lệnh, tạo nhân vật, phông nền và âm thanh, chạy thử, tự sửa lỗi rồi giải thích lại cho trẻ.
+
+- Mọi project xuất ra **`.sb3` chuẩn, mở và chạy được trên Scratch gốc**.
+- Có hai nền tảng dùng chung một mã nguồn: **Web app** và **phần mềm máy tính** (Electron).
+- **Người dùng tự chọn và tự trả tiền AI** (BYOK, OAuth hoặc model local). MiniDev không tốn chi phí AI. Luôn có ít nhất một cách dùng AI **miễn phí**.
+- Không dùng tên, logo hay nhân vật của Scratch. Mô tả là *"tương thích với file Scratch 3"*.
+
+## 2. Các quyết định đã chốt
+
+| # | Chủ đề | Quyết định | Lý do |
+|---|---|---|---|
+| 1 | Độ tuổi | **8–12** (lớp 3–7) | Khớp chương trình Tin học tiểu học (có Scratch ở lớp 4–5), trẻ đã đọc và gõ được ở mức cơ bản |
+| 2 | Nền tảng fork | **TurboWarp scratch-gui**, khóa về chuẩn Scratch (480×360, 30 FPS, không custom extension, không "bỏ giới hạn") | Nhanh hơn, có hệ thống addon, cộng đồng hoạt động. Việc khóa tính năng đảm bảo `.sb3` tương thích |
+| 3 | Khối AI lúc chạy | **Không làm** ở giai đoạn 1–3. Giai đoạn 4 có thể thêm dưới dạng extension tùy chọn, kèm cảnh báo khi xuất file | Giữ tương thích 100% với Scratch gốc |
+| 4 | Backend | **Không cần backend** ở giai đoạn 0–2, chỉ có relay CORS không trạng thái. Backend (tài khoản, lớp học) làm ở giai đoạn 3 và **cũng mở mã nguồn** | Ở mô hình BYOK, prompt chạy phía client nên không có gì cần giữ kín. Ít hạ tầng thì chi phí gần như 0 |
+| 5 | Chi trả AI | **Người dùng tự trả** (BYOK / OAuth / local), có lộ trình miễn phí rõ ràng (mục 5) | Bền vững cho dự án miễn phí |
+| 6 | Chế độ quyền mặc định | **"Hỏi trước khi sửa"**. Phụ huynh hoặc giáo viên có thể chuyển sang "Tự làm luôn" | An toàn và có giá trị giáo dục hơn |
+| 7 | Hình ảnh | Style thống nhất: **hoạt hình vector**. Thứ tự ưu tiên: (1) kho asset CC0 có sẵn, (2) LLM vẽ SVG, (3) model sinh ảnh nếu người dùng bật | Rẻ hoặc miễn phí, trẻ sửa tiếp được trong trình vẽ, style đồng nhất |
+| 8 | Desktop | **Electron**. Windows trước, macOS và Linux ở giai đoạn 3. Phát hành qua GitHub Releases | Đồng nhất với bản web. Phân phối miễn phí |
+| 9 | Thư viện AI | **Vercel AI SDK** (TypeScript) cộng lớp adapter riêng | Chuẩn hóa sẵn gọi công cụ, nhìn ảnh và streaming cho nhiều nhà cung cấp |
+| 10 | Hosting | **Cloudflare Pages** (web tĩnh) và **Cloudflare Workers** (relay), dùng gói miễn phí | Chi phí khoảng 0 ở quy mô nhỏ |
+| 11 | Ngôn ngữ | Tiếng Việt mặc định, tiếng Anh | Thị trường đầu tiên là Việt Nam |
+
+> ⚠️ Cần xác minh trước khi phát hành: giấy phép hiện tại của từng repo Scratch và TurboWarp, chính sách thương hiệu Scratch, nhãn hiệu và tên miền "MiniDev", điều khoản (độ tuổi, dữ liệu) của từng nhà cung cấp AI, hạn mức gói miễn phí hiện hành.
+
+## 3. Hai loại AI
+
+| Loại | Ví dụ | Tương thích Scratch gốc |
+|---|---|---|
+| **AI lúc soạn thảo** (trọng tâm) | Sinh, sửa, giải thích, gỡ lỗi khối; tạo asset | ✅ Kết quả chỉ là khối, asset và comment chuẩn |
+| AI lúc chạy | Khối "hỏi AI" trong game | ❌ Chỉ làm ở giai đoạn 4, dưới dạng tùy chọn |
+
+## 4. Trợ lý AI dạng agent (giống Claude Code)
+
+### 4.1 Vòng lặp
+Hiểu yêu cầu → **lập kế hoạch** (danh sách việc hiển thị cho trẻ) → gọi công cụ → **chạy thử và quan sát** → tự sửa → báo cáo và giải thích.
+
+### 4.2 Đối chiếu với Claude Code
+
+| Claude Code | MiniDev |
+|---|---|
+| Read / Grep | Đọc sprite, script (dạng DSL), biến, asset |
+| Edit / Write | Thêm, sửa, xóa script; tạo biến và broadcast; đổi thuộc tính sprite |
+| Bash / chạy test | Chạy thử project trên VM chạy ngầm, giả lập phím/chuột, đọc biến, chụp sân khấu |
+| Todo list | Danh sách việc, đánh dấu từng bước khi xong |
+| Plan mode | Đề xuất thiết kế game, trẻ duyệt rồi mới làm |
+| Permission modes | "Hỏi trước khi sửa" / "Tự làm luôn" |
+| Diff | Khối mới tô sáng, sprite mới có nhãn "mới", nút Chấp nhận/Hoàn tác |
+| Checkpoint / rewind | Chụp lại project trước mỗi lượt AI làm |
+| CLAUDE.md | Ghi chú project lưu thành **comment trên Stage** (đi kèm `.sb3`) |
+
+### 4.3 Bộ công cụ (bản nháp)
+- **Đọc:** `list_sprites`, `read_scripts`, `list_assets`, `get_runtime_state`
+- **Sửa khối:** `add_script`, `edit_script`, `delete_script`, `create_variable`, `create_broadcast`, `set_sprite_props`
+- **Asset:** `search_asset_library`, `create_sprite`, `generate_costume_svg`, `generate_image`, `edit_costume`, `remove_background`, `generate_backdrop`, `generate_sound`, `generate_voice`
+- **Chạy thử:** `run_project`, `capture_stage`, `read_variables`, `get_errors`
+- **Quản lý:** `update_todo`, `save_project_notes`, `checkpoint`, `ask_user`
+
+Mọi công cụ sửa đổi đều đi qua **bộ kiểm tra hợp lệ**:
+- **whitelist opcode** Scratch 3 chuẩn, cộng các extension chính thức;
+- tham chiếu đúng (sprite, costume, âm thanh, biến, broadcast);
+- asset đúng định dạng (SVG/PNG/JPG, WAV/MP3) và đúng giới hạn dung lượng.
+
+### 4.4 DSL trung gian
+- AI **không** sinh `project.json` trực tiếp. AI làm việc với một **DSL dạng văn bản** dựa trên cú pháp scratchblocks, hỗ trợ tiếng Việt và tiếng Anh.
+- Package `sb3-dsl` chuyển đổi hai chiều DSL ⇄ khối.
+
+### 4.5 Giáo dục
+- **Các mức trợ giúp:** gợi ý bằng lời → dựng khung có chỗ trống → sinh đầy đủ kèm giải thích và câu đố nhỏ.
+- Chế độ **"AI làm một nửa, con làm nốt"**.
+- Lời giải thích lưu thành **comment Scratch**, đi kèm file.
+
+### 4.6 Tối ưu chi phí và hiệu quả
+- DSL gọn. Chỉ gửi ngữ cảnh của sprite liên quan. Dùng prompt caching khi nhà cung cấp hỗ trợ.
+- Giới hạn số bước mỗi lượt (mặc định 15). Phụ huynh đặt giới hạn chi tiêu theo ngày.
+- **Kho asset có sẵn trước, sinh mới sau:** đóng gói sẵn bộ asset CC0 (ví dụ Kenney), agent tìm trong kho trước khi vẽ.
+- Model mạnh cho agent, model nhỏ hoặc rẻ cho kiểm duyệt, phân loại và đặt tên.
+- Hiển thị token và chi phí ước tính cho mỗi lượt.
+
+## 5. Nhà cung cấp AI
+
+### 5.1 Các cách kết nối
+
+| Cách | Giai đoạn | Ghi chú |
+|---|---|---|
+| **BYOK: Google Gemini (AI Studio)** | 1 | Có gói miễn phí. ⚠️ Ở gói miễn phí, dữ liệu có thể được dùng để cải thiện sản phẩm, nên phải cảnh báo |
+| **BYOK: OpenAI-compatible** (Base URL + key) | 1 | Bao phủ Agnes AI, OpenRouter, Groq, DeepSeek, Mistral, Ollama, LM Studio... |
+| **BYOK: Anthropic, OpenAI** | 1 | Chất lượng agent cao |
+| **Preset Agnes AI** | 1 | `https://apihub.agnes-ai.com/v1`. Agent: `agnes-3.0-pro`; việc phụ: `agnes-3.0-flash`; ảnh: `agnes-image-2.5-flash` (dùng base64). Không có TTS/STT. ⚠️ Gọi công cụ và CORS chưa có tài liệu, cần kiểm thử. Không dùng `agnes-2.5-flash` (ngừng ngày 30/11/2026) |
+| **OpenRouter OAuth** ("Kết nối tài khoản") | 2 | Một lần đăng nhập dùng được nhiều model, có các model miễn phí |
+| **Model local: Ollama / LM Studio** | 2 (desktop) | Miễn phí hoàn toàn, riêng tư, chạy không cần mạng |
+| Đăng nhập gói tiêu dùng (Gemini/ChatGPT/Claude) | Không làm | Không có cách chính thức. Lấy lại token của CLI là vi phạm điều khoản. Chỉ tích hợp khi nhà cung cấp mở chương trình chính thức |
+
+### 5.2 Lộ trình "miễn phí" được khuyến nghị
+1. **Mặc định:** phụ huynh hoặc giáo viên tạo key Gemini miễn phí ở AI Studio. Có hướng dẫn từng bước bằng tiếng Việt ngay trong ứng dụng.
+2. **Desktop, không mạng hoặc cần riêng tư:** Ollama với model nhỏ (chất lượng thấp hơn, có cảnh báo).
+3. **Thay thế:** OpenRouter, dùng các model miễn phí (giới hạn tốc độ thấp), hoặc các chương trình dùng thử như Agnes AI.
+4. Mọi tính năng không cần AI (kéo thả, chạy, lưu/mở `.sb3`) **luôn miễn phí và dùng được khi không có AI**.
+
+### 5.3 Năng lực tự thích ứng
+
+| Năng lực | Khi model không có |
+|---|---|
+| Gọi công cụ | Không cho chọn làm model agent |
+| Nhìn ảnh | Bỏ bước kiểm tra bằng hình, chỉ kiểm tra qua biến |
+| Sinh ảnh | Dùng LLM vẽ SVG hoặc lấy từ kho CC0 |
+| TTS | Giọng của hệ điều hành/trình duyệt, hoặc bỏ lồng tiếng |
+| STT | Web Speech API (Chrome có tiếng Việt) |
+
+- **Danh sách model đã kiểm thử:** chạy bộ 20 yêu cầu mẫu với từng model và gắn nhãn *Rất tốt / Dùng được / Không khuyến nghị*.
+- **Tên model không cố định trong code.** Danh sách model là file cấu hình cập nhật được, và có cảnh báo khi model sắp ngừng.
+
+### 5.4 An toàn key và trẻ em
+- ⚠️ API của các nhà cung cấp thường yêu cầu người đăng ký từ 18 tuổi, nên **phụ huynh hoặc giáo viên cài đặt AI** qua **Chế độ phụ huynh** có mã PIN. Ở đó họ quản lý key, model, hạn mức và chế độ quyền.
+- Key đi **thẳng từ máy người dùng tới nhà cung cấp**. Relay (nếu cần cho CORS) chỉ chuyển tiếp, không lưu, không ghi log.
+- Desktop lưu key bằng `safeStorage` của hệ điều hành. Web mã hóa key trong trình duyệt, có tùy chọn **"Không ghi nhớ"** cho máy dùng chung.
+- Key được che khi hiển thị. **Không bao giờ** ghi key vào `.sb3`, log hay báo cáo lỗi (có test tự động kiểm tra).
+- **Kiểm duyệt hai chiều:** bộ lọc local (miễn phí) → model rẻ của chính người dùng → bộ lọc an toàn của nhà cung cấp.
+- Từ chối nhân vật có bản quyền và ảnh người thật, gợi ý trẻ tự sáng tạo nhân vật riêng.
+
+## 6. Web app và desktop
+
+| Tính năng | Web | Desktop |
+|---|---|---|
+| Kéo thả, chạy | ✅ | ✅ |
+| `.sb3` | Tải lên/tải xuống, lưu trong trình duyệt (IndexedDB) | Mở/lưu trực tiếp, liên kết loại file `.sb3` |
+| Offline | Một phần (PWA) | Đầy đủ (trừ AI đám mây) |
+| AI | BYOK, OAuth; relay nếu cần CORS | BYOK, OAuth, **Ollama**; gọi từ main process (không vướng CORS) |
+| Phần cứng | Web Serial/Bluetooth (Chromium) | Serial trực tiếp |
+| Cập nhật | Tự động | electron-updater |
+
+**Ký số bộ cài:** đăng ký **SignPath Foundation** (chương trình ký số miễn phí cho dự án mã nguồn mở). Nếu chưa được duyệt, phát hành bản chưa ký kèm hướng dẫn vượt cảnh báo SmartScreen.
+
+## 7. Kiến trúc
+
+```
+packages/ (dùng chung)
+  editor · agent · sb3-dsl · asset-pipeline · ai-providers · platform · i18n · compat-tests
+        │                                         │
+  apps/web (adapter: IndexedDB, relay)     apps/desktop (adapter: file, safeStorage, serial, Ollama)
+        │                                         │
+        └──────────── gọi thẳng nhà cung cấp AI ──┘
+                (apps/relay: Cloudflare Worker, không trạng thái, chỉ khi cần CORS)
+  apps/server: chỉ có từ giai đoạn 3 (tài khoản, lớp học, kho asset dùng chung)
+```
+
+Nguyên tắc: mã lõi không biết nó chạy trên web hay desktop. Mọi khác biệt nằm trong `platform`.
+
+## 8. Cấu trúc repo
+
+```
+minidev/
+├── apps/
+│   ├── web/              # SPA + PWA
+│   ├── desktop/          # Electron
+│   ├── relay/            # Cloudflare Worker chuyển tiếp CORS (không lưu, không log)
+│   └── server/           # (giai đoạn 3)
+├── packages/
+│   ├── editor/           # Fork TurboWarp scratch-gui (git subtree) + bảng AI
+│   ├── agent/            # Vòng lặp agent, công cụ, todo, checkpoint, chế độ quyền
+│   ├── sb3-dsl/          # DSL ⇄ khối, whitelist, kiểm tra hợp lệ (MIT, tự viết theo đặc tả .sb3)
+│   ├── asset-pipeline/   # SVG (SVGO), resize/nén, xóa nền, tâm xoay, âm thanh
+│   ├── ai-providers/     # Adapter + bảng năng lực + danh sách model (file cấu hình)
+│   ├── platform/         # Interface + adapter web/desktop
+│   ├── asset-library/    # Kho asset CC0 đóng gói sẵn + chỉ mục tìm kiếm
+│   ├── i18n/
+│   └── compat-tests/     # Nạp .sb3 vào scratch-vm GỐC (headless) trong CI
+├── docs/
+└── .github/workflows/
+```
+
+**Công cụ:** npm workspaces (đổi từ pnpm để không phải cài thêm công cụ; có thể thêm Turborepo khi số package tăng), TypeScript cho code mới, `node:test`, Playwright (web và Electron) từ giai đoạn 1. Bản fork **không** nằm trong workspaces: nó có `package-lock.json` và cách build Webpack 4 riêng (`npm ci --prefix packages/editor`). Bản fork hiện là bản sao tại một commit upstream (ghi trong `NOTICE.md`), chưa dùng git subtree.
+
+## 9. Giấy phép
+
+| Thành phần | Giấy phép |
+|---|---|
+| `editor`, `agent`, `apps/*` | **GPL-3.0** (đã xác minh: phần chỉnh sửa của TurboWarp scratch-gui là GPL-3.0; mã gốc scratch-gui là BSD-3-Clause, phải giữ thông báo bản quyền) |
+| `compat-tests` (chỉ dùng khi phát triển) | Dùng `@scratch/scratch-vm` chính thức, **AGPL-3.0-only** (đã xác minh). Không đóng gói vào sản phẩm |
+| `sb3-dsl`, `asset-pipeline` | MIT hoặc Apache-2.0, nếu tự viết hoàn toàn và chỉ dùng scratch-vm trong phần test |
+| Kho asset | Chỉ dùng asset CC0 hoặc tự sản xuất |
+
+Nên nhờ người có chuyên môn rà soát trước khi phát hành công khai.
+
+## 10. Lộ trình
+
+Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc chuyên gia giáo dục bán thời gian.
+
+### Giai đoạn 0: Chuẩn bị (2 tuần)
+- Xác minh giấy phép, thương hiệu, tên miền.
+- Dựng monorepo và CI. Fork TurboWarp. **Build editor nguyên bản trên web và Electron.**
+- Thêm thương hiệu MiniDev, tiếng Việt mặc định, khóa tính năng không tương thích.
+- ✅ **Hoàn thành khi:** web và desktop chạy được; `.sb3` lưu ra mở được trên Scratch gốc; CI xanh.
+
+### Giai đoạn 1: Prototype AI (5–6 tuần)
+- `sb3-dsl` (đặc tả, parser, chuyển đổi, whitelist, kiểm tra hợp lệ) và `compat-tests`.
+- `ai-providers`: Gemini, OpenAI-compatible (kèm preset Agnes), Anthropic, OpenAI.
+- `agent`: công cụ đọc, sửa khối, chạy thử, đọc biến, chụp sân khấu, vẽ SVG, todo.
+- Bảng AI: chat, danh sách việc, xem trước khối dạng "mờ", Chấp nhận/Hoàn tác. Màn hình cài đặt AI có Chế độ phụ huynh cơ bản.
+- Relay CORS (nếu cần).
+- Kiểm thử Agnes: gọi công cụ, CORS, sinh ảnh base64.
+- Thử với 5–10 trẻ.
+- ✅ **Hoàn thành khi:** ít nhất 70% trong 20 yêu cầu mẫu tạo ra project chạy đúng và mở được trên Scratch gốc, với ít nhất một model miễn phí.
+
+### Giai đoạn 2: MVP (3–4 tháng)
+- Chế độ lập kế hoạch, chế độ quyền, checkpoint, ghi chú project, các mức trợ giúp.
+- Kho asset CC0, model sinh ảnh (tùy chọn), xóa nền, hiệu ứng âm thanh, lồng tiếng, nhập bằng giọng nói.
+- OpenRouter OAuth, Ollama (desktop), giới hạn chi tiêu, bảng model đã kiểm thử, kiểm duyệt hai chiều.
+- Desktop Windows: mở file trực tiếp, offline, auto-update, ký số.
+- Beta kín với 1–2 trường hoặc trung tâm.
+
+### Giai đoạn 3: Ra mắt và bản cho trường học (2–3 tháng)
+- `apps/server` (mở mã nguồn): tài khoản, lớp học, key của giáo viên dùng chung cho lớp, bảng điều khiển giáo viên, kho asset cộng đồng đã kiểm duyệt.
+- Giáo án theo sách giáo khoa Tin học 4–5. Desktop macOS và Linux, bộ cài MSI.
+- Chính sách quyền riêng tư và điều khoản theo luật bảo vệ dữ liệu cá nhân của Việt Nam.
+
+### Giai đoạn 4: Mở rộng
+- Khối ⇄ Python, phần cứng (micro:bit, Yolo:bit), khối AI lúc chạy (tùy chọn), MCP server "văn bản ⇄ `.sb3`", tối ưu cho máy tính bảng.
+
+## 11. Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Gói miễn phí của nhà cung cấp thay đổi hoặc bị cắt | Hỗ trợ nhiều nhà cung cấp, có Ollama làm dự phòng, danh sách model cập nhật được |
+| Model miễn phí yếu làm agent chạy sai | Bảng model đã kiểm thử, giới hạn tính năng theo năng lực, DSL kèm kiểm tra hợp lệ và tự sửa |
+| AI làm hết thay trẻ | Các mức trợ giúp, chế độ gia sư, giáo viên khóa được |
+| `.sb3` không tương thích | Whitelist, compat-tests trong CI |
+| Lộ key, nội dung không phù hợp | Chế độ phụ huynh, lưu trữ an toàn, không log key, kiểm duyệt hai chiều |
+| Bản fork khó bảo trì | Hạn chế sửa lõi, dùng git subtree, code mới nằm trong package riêng |
+
+## 12. Nhật ký giai đoạn 0 (2026-11-28)
+
+**Đã xong và đã kiểm chứng trên máy (Windows 11, Node 22.20):**
+- Monorepo: `apps/desktop`, `packages/editor`, `packages/compat-tests`, `scripts/`, `assets/brand/`.
+- Editor: TurboWarp scratch-gui (commit `9b2be3c`), build production thành công.
+- Thương hiệu: tên MiniDev, logo và icon, manifest, tiêu đề trang, màu tím mặc định, trang quyền riêng tư của MiniDev, ẩn nút góp ý và link báo lỗi trỏ tới TurboWarp.
+- Tiếng Việt mặc định (không theo ngôn ngữ trình duyệt; vẫn đổi được trong menu hoặc `?locale=`).
+- Khóa tương thích (`src/lib/minidev/compat-lock.js`): 30 FPS, không nội suy, 480×360, giới hạn clone/hàng rào của Scratch, ẩn extension TurboWarp/custom/gallery, từ chối custom extension trong project. File lưu ghi `meta.platform.name = "MiniDev"`.
+- Quyền riêng tư: biến đám mây tắt mặc định (trước đây kết nối máy chủ TurboWarp).
+- Desktop: Electron 45, phục vụ editor qua giao thức `minidev://`, link ngoài mở bằng trình duyệt. Smoke test mở app thật, chụp màn hình: **đạt**.
+- Kiểm thử tương thích: 7/7 **đạt**. Project lưu bằng MiniDev qua được bộ kiểm tra `scratch-parser`, chạy đúng trên `@scratch/scratch-vm` chính thức. Đã thử tắt khóa: 2 test khóa báo lỗi đúng như mong đợi.
+- Test desktop (chặn đường dẫn thoát khỏi thư mục editor): 3/3 **đạt**.
+- CI GitHub Actions (`.github/workflows/ci.yml`): build, test tương thích, smoke test desktop trên Windows. **Chưa chạy thật** vì repo chưa có remote.
+
+**Còn lại / ghi chú:**
+- Chưa commit (chờ chủ dự án đồng ý), chưa có remote GitHub.
+- Kiểm tra nhãn hiệu và tên miền "MiniDev" (việc của chủ dự án).
+- Một số chuỗi của TurboWarp chưa có tiếng Việt ("Settings", "Addons", "Find"...). Bổ sung trong `src/lib/minidev/translations.js`.
+- Project nhập từ ngoài có thể dùng khối của extension "TurboWarp Blocks" (`tw`), vốn được tích hợp sẵn nên không bị chặn khi nạp. Bộ kiểm tra hợp lệ ở giai đoạn 1 sẽ cảnh báo trước khi lưu.
+- Comment cấu hình TurboWarp trong project nhập vào vẫn được giữ nguyên khi lưu. Scratch bỏ qua nó (chỉ là comment), nhưng có thể dọn ở giai đoạn 1.
+- Trang player (`index.html`) vẫn là trang chủ kiểu TurboWarp. Web chuyển `/` sang `editor.html` qua `_redirects` (Cloudflare Pages).
+- Chưa đóng gói bộ cài desktop (electron-builder, ký số): giai đoạn 2.

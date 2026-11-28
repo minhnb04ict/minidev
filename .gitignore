@@ -1,0 +1,20 @@
+node_modules/
+dist/
+out/
+*.log
+.npm-*.log
+.build-*.log
+.env
+.env.*
+.DS_Store
+Thumbs.db
+
+# Editor build output (packages/editor has its own .gitignore too)
+packages/editor/build/
+packages/editor/dist/
+
+# Desktop packaging output
+apps/desktop/release/
+
+# Compatibility test output
+packages/compat-tests/output/
