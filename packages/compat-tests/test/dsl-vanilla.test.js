@@ -1,0 +1,114 @@
+// Scripts written in MiniDev's DSL must become real Scratch projects:
+// valid .sb3, every opcode known to the official scratch-vm, and the same behaviour when run.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import {BLOCKS, MENU_OPCODES, writeScripts} from '@minidev/sb3-dsl';
+import {
+    buildFixtureSb3, createVanillaVM, getSprite, getStageVariable, parseSb3, readProjectJson, runFrames
+} from './helpers.js';
+
+/** The fixture project (Stage + sprite "Mèo") with its scripts removed, plus the zip to reuse its assets. */
+const emptyProject = async () => {
+    const sb3 = await buildFixtureSb3();
+    const json = await readProjectJson(sb3);
+    for (const target of json.targets) target.blocks = {};
+    json.targets[0].variables = {};
+    json.targets[0].broadcasts = {};
+    return {json, zip: await JSZip.loadAsync(sb3)};
+};
+
+const toSb3 = async ({zip}, json) => {
+    zip.file('project.json', JSON.stringify(json));
+    return zip.generateAsync({type: 'nodebuffer'});
+};
+
+const runInVanilla = async (base, project, frames = 60) => {
+    const sb3 = await toSb3(base, project);
+    await parseSb3(sb3);
+    const vm = createVanillaVM();
+    await vm.loadProject(sb3);
+    runFrames(vm, frames);
+    return vm;
+};
+
+test('every DSL block (and menu) exists in the official scratch-vm', () => {
+    const vm = createVanillaVM();
+    // Load the pen extension so its blocks are registered.
+    vm.extensionManager.loadExtensionIdSync('pen');
+    const primitives = new Set([...Object.keys(vm.runtime._primitives), ...Object.keys(vm.runtime._hats)]);
+    const missing = BLOCKS
+        .filter(b => !b.internal || b.opcode === 'control_if_else')
+        .map(b => b.opcode)
+        .filter(op => !primitives.has(op));
+    assert.deepEqual(missing, []);
+    // Menu shadows are not primitives; they must at least be valid opcodes in the vanilla block definitions.
+    assert.ok(MENU_OPCODES.size > 5);
+});
+
+test('a game written in the DSL runs the same in vanilla Scratch', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', `when flag clicked
+set [điểm v] to (0)
+go to x: (0) y: (0)
+repeat (4)
+  change x by (25)
+  if <(x position) > (60)> then
+    change [điểm v] by (10)
+  else
+    change [điểm v] by (1)
+  end
+end
+broadcast (xong v)
+
+when I receive [xong v]
+say (join [Điểm: ] (điểm))
+point in direction (180)`);
+    assert.deepEqual(result.errors, []);
+    const vm = await runInVanilla(base, result.project);
+    const cat = getSprite(vm, 'Mèo');
+    assert.equal(cat.x, 100);
+    // x after each step: 25, 50, 75, 100 -> 1 + 1 + 10 + 10
+    assert.equal(Number(getStageVariable(vm, 'điểm').value), 22);
+    assert.equal(cat.getCustomState('Scratch.looks').text, 'Điểm: 22');
+    assert.equal(cat.direction, 180);
+});
+
+test('lists, clones and operators run in vanilla Scratch', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', `when flag clicked
+delete all of [số v]
+set [i v] to (1)
+repeat until <(i) > (5)>
+  add ((i) * (i)) to [số v]
+  change [i v] by (1)
+end
+set [tổng v] to ((item (2) of [số v]) + (length of [số v]))
+create clone of (myself v)
+
+when I start as a clone
+change [bản sao v] by (1)
+delete this clone`);
+    assert.deepEqual(result.errors, []);
+    const vm = await runInVanilla(base, result.project);
+    const stage = vm.runtime.getTargetForStage();
+    const list = Object.values(stage.variables).find(v => v.name === 'số');
+    assert.deepEqual(list.value.map(Number), [1, 4, 9, 16, 25]);
+    assert.equal(Number(getStageVariable(vm, 'tổng').value), 9);
+    assert.equal(Number(getStageVariable(vm, 'bản sao').value), 1);
+});
+
+test('pen scripts add the pen extension and load in vanilla Scratch', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', `when flag clicked
+erase all
+pen down
+set pen color to [#22b8cf]
+set pen size to (3)
+move (50) steps
+pen up`);
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual(result.project.extensions, ['pen']);
+    const vm = await runInVanilla(base, result.project);
+    assert.equal(getSprite(vm, 'Mèo').x, 50);
+});

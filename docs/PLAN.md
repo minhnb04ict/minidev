@@ -257,3 +257,16 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Comment cấu hình TurboWarp trong project nhập vào vẫn được giữ nguyên khi lưu. Scratch bỏ qua nó (chỉ là comment), nhưng có thể dọn ở giai đoạn 1.
 - Trang player (`index.html`) vẫn là trang chủ kiểu TurboWarp. Web chuyển `/` sang `editor.html` qua `_redirects` (Cloudflare Pages).
 - Chưa đóng gói bộ cài desktop (electron-builder, ký số): giai đoạn 2.
+
+## 13. Nhật ký giai đoạn 1
+
+**2026-11-28: phần 1/4, thư viện `@minidev/sb3-dsl` (xong, đã kiểm thử)**
+- DSL theo cú pháp scratchblocks tiếng Anh (AI dùng, trẻ không nhìn thấy). Đặc tả: `docs/DSL.md`.
+- Danh mục 125 khối (Chuyển động, Hiển thị, Âm thanh, Sự kiện, Điều khiển, Cảm biến, Phép toán, Biến, Danh sách, Bút vẽ), cũng chính là whitelist.
+- Biên dịch text → khối `.sb3`, dịch ngược khối → text, kiểm tra tên trang phục/âm thanh/nhân vật, lỗi có số dòng và gợi ý.
+- Hàm làm việc trên project: đọc, thêm, thay, xóa script; `validateProject` phát hiện khối/extension Scratch không có.
+- Test: 14 test đơn vị (mọi khối trong danh mục đều chuyển hai chiều ổn định) và 4 test chạy chương trình DSL trên scratch-vm chính thức, kiểm tra đúng kết quả.
+- CI GitHub Actions: đạt cả 2 job (build/test trên Ubuntu, smoke test desktop trên Windows).
+- Đổi so với kế hoạch: viết bằng JavaScript (ESM + JSDoc) thay vì TypeScript, để editor (Webpack 4) dùng trực tiếp được mà không cần thêm bước build.
+
+**Tiếp theo:** phần 2 `ai-providers` (Gemini, OpenAI-compatible kèm preset Agnes, Anthropic, OpenAI), phần 3 `agent` (vòng lặp, công cụ, chạy thử), phần 4 bảng AI trong editor.

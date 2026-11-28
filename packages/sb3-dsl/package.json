@@ -1,0 +1,17 @@
+{
+  "name": "@minidev/sb3-dsl",
+  "version": "0.1.0",
+  "description": "Text (scratchblocks-style) <-> Scratch 3 blocks, with a whitelist of vanilla Scratch blocks and validation. Made for AI agents that edit .sb3 projects.",
+  "license": "MIT",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "node --test --test-reporter=spec \"test/**/*.test.js\""
+  }
+}

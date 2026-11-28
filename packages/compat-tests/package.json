@@ -13,5 +13,8 @@
     "@scratch/scratch-vm": "^15.3.0",
     "jszip": "^3.10.2",
     "scratch-parser": "^6.0.1"
+  },
+  "dependencies": {
+    "@minidev/sb3-dsl": "0.1.0"
   }
 }
