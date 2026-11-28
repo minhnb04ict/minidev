@@ -105,7 +105,10 @@ const runSettingsTestE2E = async (win, {provider, apiKey, model = ''}) => {
         box.dispatchEvent(new Event('input', {bubbles: true}));
         return true;
     })()`);
-    await js(`[...document.querySelectorAll('[data-minidev="assistant"] button')].find(b => /Kiểm tra kết nối|Test connection/.test(b.textContent)).click(); true`);
+    // MINIDEV_E2E_LOAD_MODELS: press "Load model list" instead of "Test connection".
+    await js(process.env.MINIDEV_E2E_LOAD_MODELS ?
+        'document.querySelector(\'[data-minidev="load-models"]\').click(); true' :
+        `[...document.querySelectorAll('[data-minidev="assistant"] button')].find(b => /Kiểm tra kết nối|Test connection/.test(b.textContent)).click(); true`);
     for (let i = 0; i < 90; i++) {
         const text = await js(`(() => {
             // The result line has the "ok" or "error" style (CSS module names: assistant_ok_..., assistant_error_...).
@@ -119,3 +122,67 @@ const runSettingsTestE2E = async (win, {provider, apiKey, model = ''}) => {
 };
 
 module.exports.runSettingsTestE2E = runSettingsTestE2E;
+
+/**
+ * Responsive layout check: for several window sizes, the chat panel at its default width and dragged
+ * to its widest (with the arrow keys on the resize handle, like a keyboard user).
+ * @param {Electron.BrowserWindow} win
+ * @param {Array<[number, number]>} sizes window content sizes
+ * @returns {Promise<Array<object>>} one row per size and panel width
+ */
+const runLayoutE2E = async (win, sizes) => {
+    const js = code => win.webContents.executeJavaScript(code);
+    await js(`localStorage.setItem('minidev:ai-panel-open', 'true'); localStorage.removeItem('minidev:ai-panel-width'); true`);
+    win.webContents.reload();
+    await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    for (let i = 0; i < 60 && !(await js('!!document.querySelector(".blocklyWorkspace")')); i++) await sleep(500);
+    const measure = () => js(`(() => {
+        const panel = document.querySelector('[data-minidev="assistant"]');
+        const open = document.querySelector('[data-minidev="assistant-open"]');
+        const stage = document.querySelector('[class*="gui_stage-and-target-wrapper_"]');
+        const blocks = document.querySelector('[class*="gui_editor-wrapper_"]');
+        const de = document.documentElement;
+        const rect = el => (el ? Math.round(el.getBoundingClientRect().width) : 0);
+        return {
+            window: window.innerWidth,
+            mode: panel ? (getComputedStyle(panel).position === 'fixed' ? 'overlay' : 'column') :
+                (open && getComputedStyle(open).position === 'fixed' ? 'button' : 'bar'),
+            panel: rect(panel),
+            share: panel ? Math.round(rect(panel) / window.innerWidth * 100) : 0,
+            blocks: rect(blocks),
+            stage: rect(stage),
+            overflow: de.scrollWidth > window.innerWidth + 1 || de.scrollHeight > window.innerHeight + 1
+        };
+    })()`);
+    const rows = [];
+    for (const [w, h] of sizes) {
+        win.setContentSize(w, h);
+        await sleep(900);
+        // Open the panel if a small screen started it closed.
+        await js(`(() => { const b = document.querySelector('[data-minidev="assistant-open"]'); if (b) b.click(); return true; })()`);
+        await sleep(600);
+        rows.push({case: 'default', ...(await measure())});
+        if (process.env.MINIDEV_E2E_SHOTS) {
+            fs.writeFileSync(`${process.env.MINIDEV_E2E_SHOTS}/layout-${w}-default.png`, (await win.webContents.capturePage()).toPNG());
+        }
+        // Widest: press ArrowLeft on the handle until it stops growing.
+        await js(`(() => {
+            const handle = document.querySelector('[data-minidev="assistant-resize"]');
+            if (!handle) return false;
+            handle.focus();
+            for (let i = 0; i < 80; i++) handle.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true}));
+            return true;
+        })()`);
+        await sleep(900);
+        rows.push({case: 'widest', ...(await measure())});
+        if (process.env.MINIDEV_E2E_SHOTS) {
+            fs.writeFileSync(`${process.env.MINIDEV_E2E_SHOTS}/layout-${w}-widest.png`, (await win.webContents.capturePage()).toPNG());
+        }
+        // Back to the default width (double-click the handle).
+        await js(`(() => { const h = document.querySelector('[data-minidev="assistant-resize"]'); if (h) h.dispatchEvent(new MouseEvent('dblclick', {bubbles: true})); return true; })()`);
+        await sleep(400);
+    }
+    return rows;
+};
+
+module.exports.runLayoutE2E = runLayoutE2E;

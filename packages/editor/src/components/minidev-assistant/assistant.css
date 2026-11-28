@@ -5,8 +5,8 @@
 .panel {
     /* The content is absolutely positioned inside, so a long chat never makes the editor taller. */
     position: relative;
-    flex: 0 0 20rem;
-    width: 20rem;
+    /* Width is set by the component (dragged by the child, at most half the window). */
+    flex: 0 0 auto;
     min-width: 0;
     min-height: 0;
     margin: $space $space $space 0;
@@ -371,4 +371,42 @@
 }
 .floating-button span {
     display: none;
+}
+
+/* Drag handle on the panel's left edge. */
+.resize-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0.5rem;
+    z-index: 2;
+    cursor: col-resize;
+    touch-action: none;
+}
+.resize-handle::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 0.125rem;
+    width: 0.25rem;
+    height: 2.5rem;
+    margin-top: -1.25rem;
+    border-radius: 0.125rem;
+    background: $ui-black-transparent;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.panel:hover .resize-handle::after,
+.resize-handle:focus::after,
+.resizing .resize-handle::after {
+    opacity: 1;
+    background: $looks-secondary;
+}
+.resize-handle:focus {
+    outline: none;
+}
+/* While dragging, iframes and the blocks area must not swallow the pointer, and text is not selected. */
+.resizing {
+    user-select: none;
 }

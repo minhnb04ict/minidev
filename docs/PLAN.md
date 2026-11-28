@@ -314,3 +314,11 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Agent đầy đủ (2 lượt, có sửa tay ở giữa): **đạt**. Agnes Flash viết sai khối nhiều hơn Gemini nhưng tự sửa nhờ thông báo lỗi của DSL; cần 5–9 lần gọi/lượt (~80–90 giây), ~82 nghìn token đầu vào cho 2 lượt. Lượt đầu trả lời bằng tiếng Anh → đã thêm lời nhắc ngôn ngữ vào mỗi yêu cầu.
 - Trong app desktop: **đạt**, ~9 giây, không bị CORS chặn, trả lời tiếng Việt. Còn lỗi nhỏ về chất lượng: xoay 180° mà không đặt kiểu xoay trái-phải (robot lộn ngược).
 - Sửa thêm: kế hoạch hiện "undefined" khi model gửi sai định dạng (giờ nhận cả chuỗi và các tên trường khác).
+
+**2026-11-28: Devi, khung chat co giãn, bỏ Ollama, kiểm tra các nhà cung cấp**
+- Trợ lý AI tên **Devi** (giao diện và lời giới thiệu của AI).
+- Khung chat **kéo giãn** bằng mép trái (chuột, cảm ứng, phím mũi tên; nhấp đúp về cỡ mặc định), từ 280 px tới **tối đa 50% cửa sổ**, nhớ độ rộng đã chọn.
+- **Bố cục responsive** (`lib/minidev/ai/panel-layout.js`, có test): khung chat thành cột khi đủ chỗ (sân khấu lớn nếu vừa, nếu không thì nhỏ), nổi lên trên editor khi không đủ; khi đóng là thanh mỏng hoặc nút tròn. Vùng khối lệnh được co tới 480 px. Đo trong app ở 1024–1920 px: không tràn trang, khung chat ≤ 50%. Editor Scratch cần tối thiểu 1024 px chiều ngang (dưới mức đó trang cuộn ngang; điện thoại không được hỗ trợ). Kiểm tra bố cục chạy trong CI.
+- **Bỏ Ollama** (mô hình chạy trên máy): không phù hợp với học sinh (cần máy mạnh, cài đặt phức tạp, chất lượng thấp). Thay cho mục "Model local" trong kế hoạch.
+- **Kiểm tra các nhà cung cấp:** cả 5 (Gemini, Agnes, OpenAI, Anthropic, OpenRouter) đều cho gọi trực tiếp từ app và bản web (CORS) — không cần máy chủ trung gian. Gửi khóa sai → đều báo "sai khóa" (sửa: Gemini trả 400 cho khóa sai). Có khóa thật: Gemini (`gemini-flash-lite-latest` tốt; `gemini-3.5-flash` hết 20 lượt/ngày; `gemini-flash-latest` quá tải khi gọi công cụ) và Agnes (`agnes-3.0-flash` tốt; model pro cần số dư). Chưa thử gọi thật OpenAI/Anthropic/OpenRouter (chưa có khóa).
+- Cài đặt: nút **"Tải danh sách model"** (chỉ model gọi được công cụ, model miễn phí lên đầu; OpenRouter 409, Gemini 32, Agnes 8); nhà cung cấp không có model mặc định thì bắt buộc chọn model.

@@ -112,7 +112,17 @@ export const createOpenAICompatibleProvider = ({
             const response = await safeFetch(fetchImpl, `${base}/models`, {headers, signal: requestSignal(signal, 30000)}, name, apiKey);
             if (!response.ok) throw await errorFromResponse(response, name, apiKey);
             const json = await response.json();
-            return (json.data || []).map(m => ({id: m.id, name: m.name || m.id}));
+            return (json.data || []).map(m => {
+                const params = m.supported_parameters;
+                const pricing = m.pricing || {};
+                return {
+                    id: m.id,
+                    name: m.name || m.id,
+                    // Known only when the provider says (OpenRouter); undefined otherwise.
+                    tools: Array.isArray(params) ? params.includes('tools') : undefined,
+                    free: /:free$/.test(m.id) || (pricing.prompt === '0' && pricing.completion === '0') || undefined
+                };
+            });
         }
     };
 };

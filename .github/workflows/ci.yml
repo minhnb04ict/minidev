@@ -65,6 +65,11 @@ jobs:
         env:
           MINIDEV_SMOKE_TEST: ${{ runner.temp }}/desktop-smoke.png
 
+      - name: Responsive layout (chat panel at default and widest, several window sizes)
+        run: npm run desktop
+        env:
+          MINIDEV_E2E_LAYOUT: 1024x700,1366x768,1920x1080
+
       - name: Upload screenshot
         if: always()
         uses: actions/upload-artifact@v4

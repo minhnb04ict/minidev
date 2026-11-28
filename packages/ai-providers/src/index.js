@@ -44,3 +44,13 @@ export const createProvider = settings => {
     }
     throw new AIError('bad_request', `unknown provider type "${type}"`);
 };
+
+/**
+ * Models worth offering for Devi: those that can call tools (when the provider tells), free ones first.
+ * @param {Array<{id: string, tools?: boolean, free?: boolean}>} models from listModels()
+ * @returns {Array<{id: string, tools?: boolean, free?: boolean}>}
+ */
+export const modelsForAssistant = models => models
+    .filter(m => m.tools !== false)
+    .filter(m => !/(embed|tts|whisper|image|video|audio|transcribe|moderation|dall-e|lyria|robotics|computer-use)/i.test(m.id))
+    .sort((a, b) => (Number(!!b.free) - Number(!!a.free)) || a.id.localeCompare(b.id));

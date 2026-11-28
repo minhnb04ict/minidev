@@ -88,19 +88,6 @@ export const PRESETS = [
         notes: 'Many models, some free (with low rate limits). Pick one that supports tools.'
     },
     {
-        id: 'ollama',
-        name: 'Ollama (on this computer)',
-        type: 'openai-compatible',
-        baseUrl: 'http://localhost:11434/v1',
-        needsKey: false,
-        free: true,
-        desktopOnly: true,
-        models: {agent: [], helper: []},
-        capabilities: {tools: true, vision: false},
-        status: 'untested',
-        notes: 'Free and private; small local models make more mistakes.'
-    },
-    {
         id: 'custom',
         name: 'Other (OpenAI-compatible)',
         type: 'openai-compatible',

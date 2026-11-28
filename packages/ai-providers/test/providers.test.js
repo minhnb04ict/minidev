@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createProvider, AIError, withRetry, redact, PRESETS, chatWithFallback, resetCooldowns, looksLikeApiKey} from '../src/index.js';
+import {createProvider, AIError, withRetry, redact, PRESETS, chatWithFallback, resetCooldowns, looksLikeApiKey, modelsForAssistant} from '../src/index.js';
 
 const KEY = 'AIzaTEST-not-a-real-key-123456789';
 
@@ -91,9 +91,9 @@ test('openai-compatible (Agnes preset): request shape and tool calls', async () 
     assert.deepEqual(res.usage, {inputTokens: 7, outputTokens: 2});
 });
 
-test('ollama needs no key; custom needs a base URL', async () => {
+test('a keyless OpenAI-compatible server works without a key; custom needs a base URL', async () => {
     const fetch = fakeFetch({body: {choices: [{message: {content: 'hi'}, finish_reason: 'stop'}]}});
-    const provider = createProvider({preset: 'ollama', fetch});
+    const provider = createProvider({type: 'openai-compatible', baseUrl: 'http://localhost:8080/v1', fetch});
     const res = await provider.chat({model: 'llama', messages: [{role: 'user', content: 'hi'}]});
     assert.equal(res.text, 'hi');
     assert.equal(fetch.calls[0].init.headers.authorization, undefined);
@@ -325,4 +325,27 @@ test('looksLikeApiKey catches keys typed into the model box', () => {
     for (const model of ['agnes-3.0-flash', 'gemini-3.5-flash', 'claude-sonnet-5-5', 'meta-llama/llama-3.3-70b-instruct:free', '']) {
         assert.equal(looksLikeApiKey(model), false, model);
     }
+});
+
+test('there is no local-model (Ollama) preset: local models are not suitable for students', () => {
+    assert.ok(!PRESETS.some(p => p.id === 'ollama' || p.desktopOnly));
+});
+
+test('Gemini 400 "API key not valid" is a key problem (auth)', async () => {
+    const fetch = fakeFetch({status: 400, body: {error: {message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT'}}});
+    const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
+    await assert.rejects(provider.chat({model: 'm', messages: []}), e => e.code === 'auth');
+});
+
+test('model lists: tool-capable models only, free ones first (OpenRouter style data)', async () => {
+    const fetch = fakeFetch({body: {data: [
+        {id: 'b/paid', supported_parameters: ['tools'], pricing: {prompt: '0.1', completion: '0.2'}},
+        {id: 'a/no-tools', supported_parameters: ['temperature']},
+        {id: 'c/free-model:free', supported_parameters: ['tools', 'temperature']},
+        {id: 'd/text-embedding-3'}
+    ]}});
+    const provider = createProvider({preset: 'openrouter', apiKey: 'sk-or-test-abcdefghijk', fetch});
+    const models = modelsForAssistant(await provider.listModels());
+    assert.deepEqual(models.map(m => m.id), ['c/free-model:free', 'b/paid']);
+    assert.equal(models[0].free, true);
 });

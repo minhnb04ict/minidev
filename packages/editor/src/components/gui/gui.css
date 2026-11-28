@@ -49,7 +49,9 @@
     */
     flex-basis: calc(1024px - 408px - (($space + $stage-standard-border-width) * 2));
     flex-grow: 1;
-    flex-shrink: 0;
+    /* MiniDev: the blocks area may give room to Devi's chat panel, down to 480 px. */
+    flex-shrink: 1;
+    min-width: 480px;
     position: relative;
 
     display: flex;

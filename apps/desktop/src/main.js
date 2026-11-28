@@ -96,12 +96,24 @@ const createWindow = () => {
 
     win.loadURL(`${APP_ORIGIN}/editor.html`);
     if (process.env.MINIDEV_SMOKE_TEST) runSmokeTest(win, process.env.MINIDEV_SMOKE_TEST);
+    if (process.env.MINIDEV_E2E_LAYOUT) {
+        // Local/CI check of the responsive layout: MINIDEV_E2E_LAYOUT=1100x700,1366x768,...
+        win.webContents.once('did-finish-load', async () => {
+            const {runLayoutE2E} = require('./e2e');
+            const sizes = process.env.MINIDEV_E2E_LAYOUT.split(',').map(s => s.split('x').map(Number));
+            const rows = await runLayoutE2E(win, sizes);
+            // eslint-disable-next-line no-console
+            for (const row of rows) console.log(`LAYOUT ${JSON.stringify(row)}`);
+            app.exit(rows.some(r => r.overflow && r.window >= 1024) || rows.some(r => r.share > 51) ? 1 : 0);
+        });
+    }
     if (process.env.MINIDEV_E2E_SETTINGS) {
         // Local check of the "Test connection" button: MINIDEV_E2E_SETTINGS=<provider>[,<model>]
         win.webContents.once('did-finish-load', async () => {
             const {runSettingsTestE2E} = require('./e2e');
             const [provider, model] = process.env.MINIDEV_E2E_SETTINGS.split(',');
-            const apiKey = (provider === 'agnes' ? (process.env.AGNES_API_KEY || process.env.Agnes_API_KEY) : process.env.GEMINI_API_KEY) || '';
+            const KEYS = {agnes: process.env.AGNES_API_KEY || process.env.Agnes_API_KEY, gemini: process.env.GEMINI_API_KEY};
+            const apiKey = KEYS[provider] || process.env.MINIDEV_E2E_FAKE_KEY || '';
             const text = await runSettingsTestE2E(win, {provider, apiKey, model: model || ''});
             // eslint-disable-next-line no-console
             console.log(`E2E SETTINGS ${JSON.stringify(text)}`);
@@ -154,7 +166,11 @@ const runSmokeTest = (win, screenshotPath) => {
                 hasAssistant: !!document.querySelector('[data-minidev="assistant"], [data-minidev="assistant-open"]'),
                 pageOverflows: document.documentElement.scrollHeight > window.innerHeight + 1 ||
                     document.documentElement.scrollWidth > window.innerWidth + 1,
-                size: [window.innerWidth, window.innerHeight, document.documentElement.scrollWidth, document.documentElement.scrollHeight]
+                size: [window.innerWidth, window.innerHeight, document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+                columns: ['editorWrapper', 'stageAndTargetWrapper'].map(name => {
+                    const el = document.querySelector('[class*="gui_' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase()) + '_"]');
+                    return el ? Math.round(el.getBoundingClientRect().width) : null;
+                }).concat([(document.querySelector('[data-minidev="assistant"]') || {getBoundingClientRect: () => ({width: 0})}).getBoundingClientRect().width])
             })`);
             let result = await check();
             for (let i = 0; i < 40 && !(result.hasWorkspace && result.hasStage && result.hasAssistant); i++) {

@@ -23,12 +23,18 @@ import messages from './messages';
 import styles from './assistant.css';
 import logo from '../../lib/minidev/logo.svg';
 
+import {PANEL, clampPanelWidth, planLayout} from '../../lib/minidev/ai/panel-layout';
+
 const OPEN_KEY = 'minidev:ai-panel-open';
-// Below this window width, blocks + normal stage + panel do not fit side by side.
-const NARROW_WINDOW = 1500;
-// Below this width even the small stage leaves no room: the panel floats over the editor instead.
-const OVERLAY_WINDOW = 1280;
-const isOverlay = () => typeof window !== 'undefined' && window.innerWidth < OVERLAY_WINDOW;
+const WIDTH_KEY = 'minidev:ai-panel-width';
+
+const readWidth = () => {
+    try {
+        return Number(localStorage.getItem(WIDTH_KEY)) || PANEL.DEFAULT;
+    } catch (e) {
+        return PANEL.DEFAULT;
+    }
+};
 
 const readOpen = () => {
     try {
@@ -47,7 +53,8 @@ class MiniDevAssistant extends React.Component {
         bindAll(this, [
             'handleToggle', 'handleOpenSettings', 'handleBack', 'handleSaved', 'handleInput', 'handleKeyDown',
             'handleSend', 'handleStop', 'handleAccept', 'handleReject', 'handleUndo', 'handleEvent',
-            'handlePinInput', 'handleUnlock', 'setListRef', 'handleResize'
+            'handlePinInput', 'handleUnlock', 'setListRef', 'handleResize', 'handleResizeStart', 'handleResizeMove',
+            'handleResizeEnd', 'handleResizeKey', 'handleResizeReset'
         ]);
         this.applying = false;
         this.host = createVmHost(props.vm, {onApplying: busy => {
@@ -56,9 +63,9 @@ class MiniDevAssistant extends React.Component {
         this.runner = createEditorRunner();
         this.session = null;
         this.state = {
-            // On small screens the panel floats; start closed there so it does not cover the blocks.
-            open: isOverlay() ? false : readOpen(),
-            overlay: isOverlay(),
+            open: readOpen(),
+            width: readWidth(),
+            layout: {mode: 'bar', width: PANEL.DEFAULT, stage: null},
             view: 'chat', // 'chat' | 'settings' | 'pin'
             settings: loadSettings(),
             hasKey: false,
@@ -76,21 +83,93 @@ class MiniDevAssistant extends React.Component {
     }
     componentDidMount () {
         this.refreshKey();
-        if (this.state.open) this.makeRoom();
+        const first = this.plan({mayChangeStage: true});
+        // On small screens the panel would cover the blocks: start closed there.
+        if (this.state.open && first.mode === 'overlay') this.setState({open: false}, () => this.applyLayout(true));
+        else this.applyLayout(true);
         window.addEventListener('resize', this.handleResize);
     }
-    handleResize () {
-        const overlay = isOverlay();
-        if (overlay !== this.state.overlay) this.setState({overlay});
+    plan ({open = this.state.open, width = this.state.width, mayChangeStage}) {
+        return planLayout({
+            windowWidth: window.innerWidth,
+            open,
+            panelWidth: width,
+            stageIsLarge: this.props.stageSizeMode !== STAGE_SIZE_MODES.small,
+            mayChangeStage
+        });
     }
-    /** Uses the small stage on narrow windows so the panel fits (the child can switch back). */
-    makeRoom () {
-        if (isOverlay()) return; // the panel floats; the stage keeps its size
-        if (window.innerWidth < NARROW_WINDOW && this.props.stageSizeMode !== STAGE_SIZE_MODES.small) {
-            this.props.onSetStageSmall();
-        }
+    /**
+     * Picks column/overlay/bar/button for the current window, and (when allowed) the stage size that fits.
+     * @param {boolean} mayChangeStage false right after the child picked the stage size
+     */
+    applyLayout (mayChangeStage) {
+        const layout = this.plan({mayChangeStage});
+        const isSmall = this.props.stageSizeMode === STAGE_SIZE_MODES.small;
+        if (layout.stage === 'small' && !isSmall) this.props.onSetStageSmall();
+        if (layout.stage === 'large' && isSmall) this.props.onSetStageLarge();
+        const changed = layout.mode !== this.state.layout.mode || layout.width !== this.state.layout.width;
+        if (changed) this.setState({layout}, () => this.relayoutEditor());
+    }
+    /** The blocks workspace measures itself on window resize; tell it the columns changed. */
+    relayoutEditor () {
+        cancelAnimationFrame(this.relayoutFrame);
+        this.relayoutFrame = requestAnimationFrame(() => {
+            this.fakeResize = true;
+            window.dispatchEvent(new Event('resize'));
+            this.fakeResize = false;
+        });
+    }
+    handleResize () {
+        if (this.fakeResize) return;
+        this.applyLayout(true);
+    }
+    // ---- Resizing the panel by dragging its left edge (mouse, pen or touch) or with arrow keys ----
+    handleResizeStart (e) {
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        this.drag = {x: e.clientX, width: this.state.layout.width};
+        this.setState({resizing: true});
+    }
+    handleResizeMove (e) {
+        if (!this.drag) return;
+        // The panel is on the right: moving left makes it wider.
+        const width = clampPanelWidth(this.drag.width + (this.drag.x - e.clientX), window.innerWidth);
+        if (width !== this.state.width) this.setState({width}, () => this.applyLayout(true));
+    }
+    handleResizeEnd () {
+        if (!this.drag) return;
+        this.drag = null;
+        this.setState({resizing: false});
+        this.saveWidth();
+        this.relayoutEditor();
+    }
+    handleResizeKey (e) {
+        const step = e.key === 'ArrowLeft' ? PANEL.STEP : e.key === 'ArrowRight' ? -PANEL.STEP : 0;
+        if (!step) return;
+        e.preventDefault();
+        const width = clampPanelWidth(this.state.layout.width + step, window.innerWidth);
+        this.setState({width}, () => {
+            this.applyLayout(true);
+            this.saveWidth();
+        });
+    }
+    handleResizeReset () {
+        this.setState({width: PANEL.DEFAULT}, () => {
+            this.applyLayout(true);
+            this.saveWidth();
+        });
+    }
+    saveWidth () {
+        try {
+            localStorage.setItem(WIDTH_KEY, String(this.state.width));
+        } catch (e) { /* ignore */ }
     }
     componentDidUpdate (prevProps, prevState) {
+        // The stage size changed (the child's choice, or ours): keep it, and place the panel to fit.
+        if (prevProps.stageSizeMode !== this.props.stageSizeMode) {
+            const layout = this.plan({mayChangeStage: false});
+            if (layout.mode !== this.state.layout.mode) this.setState({layout}, () => this.relayoutEditor());
+        }
         // The child opened or created another project: start a fresh conversation.
         if (!this.applying && !getIsShowingProject(prevProps.loadingState) && getIsShowingProject(this.props.loadingState)) {
             // Say so only if there was a conversation to leave behind.
@@ -102,6 +181,7 @@ class MiniDevAssistant extends React.Component {
     }
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleResize);
+        cancelAnimationFrame(this.relayoutFrame);
         clearInterval(this.waitTimer);
         if (this.abort) this.abort.abort();
     }
@@ -269,10 +349,7 @@ class MiniDevAssistant extends React.Component {
         try {
             localStorage.setItem(OPEN_KEY, String(open));
         } catch (e) { /* ignore */ }
-        this.setState({open});
-        if (open) this.makeRoom();
-        // The blocks workspace must re-measure itself after the panel changes width.
-        setTimeout(() => window.dispatchEvent(new Event('resize')), 0);
+        this.setState({open}, () => this.applyLayout(true));
     }
     handleOpenSettings () {
         this.setState({view: hasPin() ? 'pin' : 'settings', pinInput: '', pinError: false});
@@ -445,11 +522,11 @@ class MiniDevAssistant extends React.Component {
     }
     render () {
         const {intl} = this.props;
-        const {open, view, overlay} = this.state;
+        const {open, view, layout, resizing} = this.state;
         if (!open) {
             return (
                 <button
-                    className={overlay ? styles.floatingButton : styles.collapsed}
+                    className={layout.mode === 'button' ? styles.floatingButton : styles.collapsed}
                     title={intl.formatMessage(messages.open)}
                     onClick={this.handleToggle}
                     data-minidev="assistant-open"
@@ -465,9 +542,29 @@ class MiniDevAssistant extends React.Component {
         }
         return (
             <section
-                className={classNames(styles.panel, {[styles.overlay]: overlay})}
+                className={classNames(styles.panel, {
+                    [styles.overlay]: layout.mode === 'overlay',
+                    [styles.resizing]: resizing
+                })}
+                style={{width: `${layout.width}px`, flexBasis: `${layout.width}px`}}
                 data-minidev="assistant"
             >
+                <div
+                    className={styles.resizeHandle}
+                    role="separator"
+                    aria-orientation="vertical"
+                    aria-label={intl.formatMessage(messages.resize)}
+                    aria-valuenow={layout.width}
+                    tabIndex={0}
+                    title={intl.formatMessage(messages.resize)}
+                    onPointerDown={this.handleResizeStart}
+                    onPointerMove={this.handleResizeMove}
+                    onPointerUp={this.handleResizeEnd}
+                    onPointerCancel={this.handleResizeEnd}
+                    onKeyDown={this.handleResizeKey}
+                    onDoubleClick={this.handleResizeReset}
+                    data-minidev="assistant-resize"
+                />
                 <div className={styles.panelInner}>
                 <header className={styles.header}>
                     <img
@@ -517,6 +614,7 @@ MiniDevAssistant.propTypes = {
     intl: intlShape.isRequired,
     loadingState: PropTypes.string,
     locale: PropTypes.string.isRequired,
+    onSetStageLarge: PropTypes.func.isRequired,
     onSetStageSmall: PropTypes.func.isRequired,
     stageSizeMode: PropTypes.string,
     vm: PropTypes.object.isRequired
@@ -529,7 +627,8 @@ const mapStateToProps = state => ({
 });
 
 const mapDispatchToProps = dispatch => ({
-    onSetStageSmall: () => dispatch(setStageSize(STAGE_SIZE_MODES.small))
+    onSetStageSmall: () => dispatch(setStageSize(STAGE_SIZE_MODES.small)),
+    onSetStageLarge: () => dispatch(setStageSize(STAGE_SIZE_MODES.large))
 });
 
 export default injectIntl(connect(mapStateToProps, mapDispatchToProps)(MiniDevAssistant));

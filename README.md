@@ -34,9 +34,10 @@ npm test             # kiểm tra tương thích .sb3
 Kiểm tra nhanh app desktop (dùng trong CI): đặt biến `MINIDEV_SMOKE_TEST=<đường dẫn ảnh.png>` rồi chạy `npm run desktop`.
 App sẽ tự mở, kiểm tra editor hiển thị, chụp màn hình và thoát.
 
-## Bạn AI (trợ lý lập trình)
+## Devi (trợ lý lập trình AI)
 
-Bảng bên phải editor. Phụ huynh hoặc giáo viên mở **⚙ Cài đặt AI**, chọn nhà cung cấp (mặc định Google Gemini,
+Khung chat bên phải editor; kéo mép trái để chỉnh rộng hẹp (tối đa một nửa cửa sổ, nhấp đúp để về cỡ mặc định).
+Trên màn hình hẹp, khung chat nổi lên trên editor. Phụ huynh hoặc giáo viên mở **⚙ Cài đặt AI**, chọn nhà cung cấp (mặc định Google Gemini,
 có khóa miễn phí tại https://aistudio.google.com/apikey) và nhập khóa API. Yêu cầu đi thẳng từ máy tới nhà cung cấp.
 Chi tiết: [docs/AGENT.md](docs/AGENT.md).
 

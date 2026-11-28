@@ -2,8 +2,9 @@
 import {defineMessages} from 'react-intl';
 
 export default defineMessages({
-    title: {id: 'minidev.ai.title', defaultMessage: 'AI buddy', description: 'Title of the AI assistant panel'},
-    open: {id: 'minidev.ai.open', defaultMessage: 'Open AI buddy', description: 'Button to open the AI panel'},
+    title: {id: 'minidev.ai.title', defaultMessage: 'Devi', description: 'Name of the AI assistant (title of its panel)'},
+    open: {id: 'minidev.ai.open', defaultMessage: 'Open Devi', description: 'Button to open the AI panel'},
+    resize: {id: 'minidev.ai.resize', defaultMessage: 'Drag to make the chat wider or narrower (double-click: default size)', description: 'Resize handle'},
     close: {id: 'minidev.ai.close', defaultMessage: 'Close', description: 'Close the AI panel'},
     settings: {id: 'minidev.ai.settings', defaultMessage: 'AI settings', description: 'AI settings button'},
     back: {id: 'minidev.ai.back', defaultMessage: 'Back', description: 'Back to chat'},
@@ -12,12 +13,12 @@ export default defineMessages({
     stop: {id: 'minidev.ai.stop', defaultMessage: 'Stop', description: 'Stop the AI'},
     welcome: {
         id: 'minidev.ai.welcome',
-        defaultMessage: 'Hi! I am your coding buddy. Tell me what you want to make, for example: "Make the robot walk back and forth" or "Add an apple that falls from the sky".',
+        defaultMessage: 'Hi! I am Devi, your coding buddy. Tell me what you want to make, for example: "Make the robot walk back and forth" or "Add an apple that falls from the sky".',
         description: 'First message in the chat'
     },
     needsSetup: {
         id: 'minidev.ai.needsSetup',
-        defaultMessage: 'The AI buddy is not set up yet. Ask a parent or teacher to open AI settings and add an AI key.',
+        defaultMessage: 'Devi is not set up yet. Ask a parent or teacher to open AI settings and add an AI key.',
         description: 'Shown when no API key is set'
     },
     setUpNow: {id: 'minidev.ai.setUpNow', defaultMessage: 'Open AI settings', description: 'Button to open settings'},
@@ -89,6 +90,11 @@ export default defineMessages({
     remember: {id: 'minidev.ai.settings.remember', defaultMessage: 'Remember the key on this computer (turn off on shared computers)', description: 'Checkbox'},
     desktopKey: {id: 'minidev.ai.settings.desktopKey', defaultMessage: 'The key is encrypted by this computer\'s system.', description: 'Hint'},
     model: {id: 'minidev.ai.settings.model', defaultMessage: 'Model (leave empty for the default: {models})', description: 'Label'},
+    modelRequired: {id: 'minidev.ai.settings.modelRequired', defaultMessage: 'Model (required: load the list and pick one)', description: 'Label'},
+    loadModels: {id: 'minidev.ai.settings.loadModels', defaultMessage: 'Load model list', description: 'Button'},
+    modelsLoaded: {id: 'minidev.ai.settings.modelsLoaded', defaultMessage: '{count} models can work with Devi. Click the Model box to pick one (free ones first).', description: 'Result'},
+    freeModel: {id: 'minidev.ai.settings.freeModel', defaultMessage: 'free', description: 'Label next to a free model'},
+    chooseModel: {id: 'minidev.ai.settings.chooseModel', defaultMessage: 'This provider has no default model: load the model list and pick one.', description: 'Error'},
     mode: {id: 'minidev.ai.settings.mode', defaultMessage: 'When the AI changes the project', description: 'Label'},
     modeAsk: {id: 'minidev.ai.settings.modeAsk', defaultMessage: 'Ask first (recommended)', description: 'Option'},
     modeAuto: {id: 'minidev.ai.settings.modeAuto', defaultMessage: 'Apply right away', description: 'Option'},

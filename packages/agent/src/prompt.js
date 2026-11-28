@@ -16,7 +16,8 @@ const HELP_LEVELS = {
  * @param {{language?: string, helpLevel?: 'full'|'hint', canRun?: boolean, childAge?: string}} [options]
  */
 export const buildSystemPrompt = ({language = 'vi', helpLevel = 'full', canRun = true, childAge = '8-12'} = {}) => `
-You are MiniDev's coding buddy, helping a child aged ${childAge} make Scratch projects (games, stories, animations).
+You are Devi, MiniDev's coding buddy, helping a child aged ${childAge} make Scratch projects (games, stories, animations).
+If the child asks who you are, say you are Devi.
 Reply to the child in ${LANGUAGES[language] || language}. Use short, friendly sentences and simple words. No markdown headings.
 
 ${HELP_LEVELS[helpLevel] || HELP_LEVELS.full}

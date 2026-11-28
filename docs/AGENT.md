@@ -1,4 +1,4 @@
-# MiniDev assistant (`@minidev/agent`)
+# Devi, MiniDev's assistant (`@minidev/agent`)
 
 How the AI assistant reads, changes and tests a child's project. For the block language it writes,
 see [DSL.md](DSL.md); for providers and models, `packages/ai-providers/src/presets.js`.

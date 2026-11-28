@@ -3,7 +3,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import bindAll from 'lodash.bindall';
 import {injectIntl, intlShape} from 'react-intl';
-import {PRESETS, getPreset, createProvider, chatWithFallback, looksLikeApiKey} from '@minidev/ai-providers';
+import {PRESETS, getPreset, createProvider, chatWithFallback, looksLikeApiKey, modelsForAssistant} from '@minidev/ai-providers';
 import {getApiKey, setApiKey, maskKey, isDesktop, hasPin, setPin, saveSettings} from '../../lib/minidev/ai/settings';
 import messages from './messages';
 import {describeError} from './describe';
@@ -14,7 +14,7 @@ const AGES = ['6-8', '8-10', '10-12', '12-15'];
 class SettingsForm extends React.Component {
     constructor (props) {
         super(props);
-        bindAll(this, ['handleChange', 'handleSave', 'handleTest', 'handleClearPin']);
+        bindAll(this, ['handleChange', 'handleSave', 'handleTest', 'handleClearPin', 'handleLoadModels']);
         this.state = {
             ...props.settings,
             keyInput: '',
@@ -22,7 +22,9 @@ class SettingsForm extends React.Component {
             pinInput: '',
             pinIsSet: hasPin(),
             testing: false,
-            testResult: null
+            testResult: null,
+            models: [],
+            loadingModels: false
         };
     }
     componentDidMount () {
@@ -36,12 +38,35 @@ class SettingsForm extends React.Component {
         const {name, type, checked, value} = e.target;
         this.setState({[name]: type === 'checkbox' ? checked : value, testResult: null});
         if (name === 'preset') {
-            this.setState({model: '', baseUrl: ''});
+            this.setState({model: '', baseUrl: '', models: []});
             this.loadKey(value);
         }
     }
     currentKey () {
         return this.state.keyInput.trim() || this.state.savedKey;
+    }
+    provider () {
+        const preset = getPreset(this.state.preset);
+        return createProvider({preset: preset.id, apiKey: this.currentKey(), baseUrl: this.state.baseUrl || undefined, browser: true});
+    }
+    /** Loads the provider's models that can work with Devi (tool calling), free ones first. */
+    async handleLoadModels () {
+        this.setState({loadingModels: true, testResult: null});
+        try {
+            const models = modelsForAssistant(await this.provider().listModels());
+            this.setState({
+                models,
+                testResult: {ok: true, text: this.props.intl.formatMessage(messages.modelsLoaded, {count: models.length})}
+            });
+        } catch (e) {
+            this.setState({testResult: {ok: false, text: describeError(this.props.intl, e)}});
+        } finally {
+            this.setState({loadingModels: false});
+        }
+    }
+    /** A provider without default models needs one chosen. */
+    needsModel () {
+        return !this.state.model.trim() && !getPreset(this.state.preset).models.agent.length;
     }
     /** The model box holds an API key (pasted there or filled in by the browser)? */
     modelIsKey () {
@@ -53,12 +78,14 @@ class SettingsForm extends React.Component {
             this.setState({testResult: {ok: false, text: intl.formatMessage(messages.modelIsKey)}});
             return;
         }
+        if (this.needsModel()) {
+            this.setState({testResult: {ok: false, text: intl.formatMessage(messages.chooseModel)}});
+            return;
+        }
         const preset = getPreset(this.state.preset);
         this.setState({testing: true, testResult: null});
         try {
-            const provider = createProvider({
-                preset: preset.id, apiKey: this.currentKey(), baseUrl: this.state.baseUrl || undefined, browser: true
-            });
+            const provider = this.provider();
             // Test exactly what was typed: no fallback here, so a wrong model name shows up.
             const models = this.state.model ? [this.state.model] : preset.models.agent;
             const res = await chatWithFallback(provider, {
@@ -81,6 +108,10 @@ class SettingsForm extends React.Component {
         e.preventDefault();
         if (this.modelIsKey()) {
             this.setState({testResult: {ok: false, text: this.props.intl.formatMessage(messages.modelIsKey)}});
+            return;
+        }
+        if (this.needsModel()) {
+            this.setState({testResult: {ok: false, text: this.props.intl.formatMessage(messages.chooseModel)}});
             return;
         }
         const {preset, baseUrl, model, mode, helpLevel, childAge, rememberKey, keyInput, pinInput} = this.state;
@@ -173,15 +204,35 @@ class SettingsForm extends React.Component {
                 ))}
 
                 <label className={styles.field}>
-                    <span>{t(messages.model, {models: preset.models.agent.join(', ') || '-'})}</span>
+                    <span>
+                        {preset.models.agent.length ?
+                            t(messages.model, {models: preset.models.agent.join(', ')}) :
+                            t(messages.modelRequired)}
+                        <button
+                            type="button"
+                            className={styles.linkButton}
+                            disabled={this.state.loadingModels || (preset.needsKey && !this.currentKey())}
+                            onClick={this.handleLoadModels}
+                            data-minidev="load-models"
+                        >{this.state.loadingModels ? '...' : t(messages.loadModels)}</button>
+                    </span>
                     <input
                         name="model"
                         type="text"
                         autoComplete="off"
                         spellCheck={false}
+                        list="minidev-model-list"
                         value={this.state.model}
                         onChange={this.handleChange}
                     />
+                    <datalist id="minidev-model-list">
+                        {this.state.models.map(m => (
+                            <option
+                                key={m.id}
+                                value={m.id}
+                            >{m.free ? t(messages.freeModel) : ''}</option>
+                        ))}
+                    </datalist>
                 </label>
 
                 <label className={styles.field}>

@@ -55,6 +55,10 @@ export const errorFromResponse = async (response, provider, apiKey) => {
     message = redact(String(message).slice(0, 500), apiKey);
     const status = response.status;
     const details = {status, provider, retryAfter: parseRetryAfter(response.headers, body)};
+    // Gemini answers 400 for a wrong key; it is still a key problem.
+    if (status === 400 && /api key not valid|API_KEY_INVALID|invalid api key/i.test(message)) {
+        return new AIError('auth', message, details);
+    }
     // A model this account may not use (Agnes: "not available for your current group"): another model may work.
     if ((status === 403 || status === 400) && /not available for|model_not_found|no access to model|does not have access to( the)? model|model .* (does not exist|not found)/i.test(message)) {
         return new AIError('not_found', message, details);
