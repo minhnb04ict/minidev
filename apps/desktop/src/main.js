@@ -61,9 +61,13 @@ const openExternally = url => {
 };
 
 const createWindow = () => {
+    // MINIDEV_WINDOW_SIZE=1024x700 lets tests try small screens.
+    const [width, height] = (process.env.MINIDEV_WINDOW_SIZE || '1280x800').split('x').map(Number);
     const win = new BrowserWindow({
-        width: 1280,
-        height: 800,
+        width,
+        height,
+        // Sizes are for the page, not the window frame: the editor needs at least 1024 px of page.
+        useContentSize: true,
         minWidth: 1024,
         minHeight: 640,
         title: 'MiniDev',
@@ -137,7 +141,8 @@ const runSmokeTest = (win, screenshotPath) => {
                 hasStage: !!document.querySelector('canvas'),
                 hasAssistant: !!document.querySelector('[data-minidev="assistant"], [data-minidev="assistant-open"]'),
                 pageOverflows: document.documentElement.scrollHeight > window.innerHeight + 1 ||
-                    document.documentElement.scrollWidth > window.innerWidth + 1
+                    document.documentElement.scrollWidth > window.innerWidth + 1,
+                size: [window.innerWidth, window.innerHeight, document.documentElement.scrollWidth, document.documentElement.scrollHeight]
             })`);
             let result = await check();
             for (let i = 0; i < 40 && !(result.hasWorkspace && result.hasStage && result.hasAssistant); i++) {
@@ -150,7 +155,9 @@ const runSmokeTest = (win, screenshotPath) => {
             clearTimeout(timeout);
             // eslint-disable-next-line no-console
             console.log(`SMOKE RESULT ${JSON.stringify(result)}`);
-            app.exit(result.hasWorkspace && result.hasStage && result.hasAssistant && !result.pageOverflows ? 0 : 1);
+            // Below 1024 px of page the Scratch editor itself scrolls; overflow only counts above that.
+            const overflowCounts = result.pageOverflows && result.size[0] >= 1024;
+            app.exit(result.hasWorkspace && result.hasStage && result.hasAssistant && !overflowCounts ? 0 : 1);
         } catch (e) {
             fail(e.stack || String(e));
         }

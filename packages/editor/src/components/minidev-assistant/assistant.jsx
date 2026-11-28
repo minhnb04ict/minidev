@@ -26,6 +26,9 @@ import logo from '../../lib/minidev/logo.svg';
 const OPEN_KEY = 'minidev:ai-panel-open';
 // Below this window width, blocks + normal stage + panel do not fit side by side.
 const NARROW_WINDOW = 1500;
+// Below this width even the small stage leaves no room: the panel floats over the editor instead.
+const OVERLAY_WINDOW = 1280;
+const isOverlay = () => typeof window !== 'undefined' && window.innerWidth < OVERLAY_WINDOW;
 
 const readOpen = () => {
     try {
@@ -44,7 +47,7 @@ class MiniDevAssistant extends React.Component {
         bindAll(this, [
             'handleToggle', 'handleOpenSettings', 'handleBack', 'handleSaved', 'handleInput', 'handleKeyDown',
             'handleSend', 'handleStop', 'handleAccept', 'handleReject', 'handleUndo', 'handleEvent',
-            'handlePinInput', 'handleUnlock', 'setListRef'
+            'handlePinInput', 'handleUnlock', 'setListRef', 'handleResize'
         ]);
         this.applying = false;
         this.host = createVmHost(props.vm, {onApplying: busy => {
@@ -53,7 +56,9 @@ class MiniDevAssistant extends React.Component {
         this.runner = createEditorRunner();
         this.session = null;
         this.state = {
-            open: readOpen(),
+            // On small screens the panel floats; start closed there so it does not cover the blocks.
+            open: isOverlay() ? false : readOpen(),
+            overlay: isOverlay(),
             view: 'chat', // 'chat' | 'settings' | 'pin'
             settings: loadSettings(),
             hasKey: false,
@@ -72,9 +77,15 @@ class MiniDevAssistant extends React.Component {
     componentDidMount () {
         this.refreshKey();
         if (this.state.open) this.makeRoom();
+        window.addEventListener('resize', this.handleResize);
+    }
+    handleResize () {
+        const overlay = isOverlay();
+        if (overlay !== this.state.overlay) this.setState({overlay});
     }
     /** Uses the small stage on narrow windows so the panel fits (the child can switch back). */
     makeRoom () {
+        if (isOverlay()) return; // the panel floats; the stage keeps its size
         if (window.innerWidth < NARROW_WINDOW && this.props.stageSizeMode !== STAGE_SIZE_MODES.small) {
             this.props.onSetStageSmall();
         }
@@ -90,6 +101,7 @@ class MiniDevAssistant extends React.Component {
         }
     }
     componentWillUnmount () {
+        window.removeEventListener('resize', this.handleResize);
         clearInterval(this.waitTimer);
         if (this.abort) this.abort.abort();
     }
@@ -432,11 +444,11 @@ class MiniDevAssistant extends React.Component {
     }
     render () {
         const {intl} = this.props;
-        const {open, view} = this.state;
+        const {open, view, overlay} = this.state;
         if (!open) {
             return (
                 <button
-                    className={styles.collapsed}
+                    className={overlay ? styles.floatingButton : styles.collapsed}
                     title={intl.formatMessage(messages.open)}
                     onClick={this.handleToggle}
                     data-minidev="assistant-open"
@@ -452,7 +464,7 @@ class MiniDevAssistant extends React.Component {
         }
         return (
             <section
-                className={styles.panel}
+                className={classNames(styles.panel, {[styles.overlay]: overlay})}
                 data-minidev="assistant"
             >
                 <div className={styles.panelInner}>

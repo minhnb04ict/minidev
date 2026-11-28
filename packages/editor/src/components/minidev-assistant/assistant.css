@@ -339,3 +339,36 @@
     color: $error-primary;
     margin: 0;
 }
+
+/* Small screens (< 1280 px): the panel floats over the editor, and opens from a round button. */
+.overlay {
+    position: fixed;
+    top: 3.5rem;
+    right: 0.5rem;
+    bottom: 0.5rem;
+    margin: 0;
+    z-index: 500;
+    box-shadow: 0 0.5rem 2rem rgba(0, 0, 0, 0.3);
+}
+.floating-button {
+    /* Over the empty part of the sprite list, clear of the stage and the add buttons. */
+    position: fixed;
+    right: 10rem;
+    bottom: 3.5rem;
+    z-index: 500;
+    width: 3.5rem;
+    height: 3.5rem;
+    padding: 0.5rem;
+    border: none;
+    border-radius: 50%;
+    background: $looks-secondary;
+    box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.3);
+    cursor: pointer;
+}
+.floating-button img {
+    width: 100%;
+    height: 100%;
+}
+.floating-button span {
+    display: none;
+}
