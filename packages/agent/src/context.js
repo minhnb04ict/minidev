@@ -17,6 +17,9 @@ export const describeChanges = diff => {
     const lines = [];
     for (const name of diff.sprites.added) lines.push(`added sprite "${name}"`);
     for (const name of diff.sprites.removed) lines.push(`deleted sprite "${name}"`);
+    for (const c of diff.costumes || []) {
+        lines.push(c.change === 'shown' ? `${c.sprite} now shows "${c.name}"` : `${c.change} costume "${c.name}" in ${c.sprite}`);
+    }
     for (const s of diff.scripts) {
         const text = s.text.length > MAX_CHANGE_TEXT ? `${s.text.slice(0, MAX_CHANGE_TEXT)}\n...` : s.text;
         lines.push(`${s.change} script id ${JSON.stringify(s.id)} in ${s.sprite}:\n${text}`);

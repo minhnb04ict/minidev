@@ -282,4 +282,15 @@ go to (Robot v)`, {idGenerator: ids}).project;
     assert.deepEqual(diff.scripts.map(s => `${s.sprite}:${s.change}`).sort(), ['Apple:changed', 'Robot:added']);
     assert.match(diff.scripts.find(s => s.change === 'changed').text, /change \[score v\] by \(5\)/);
     assert.equal(diffProjects(b, b).empty, true);
+
+    // A new backdrop that is shown right away is a change too.
+    const withBackdrop = JSON.parse(JSON.stringify(b));
+    withBackdrop.targets[0].costumes.push({name: 'forest'});
+    withBackdrop.targets[0].currentCostume = 1;
+    const backdropDiff = diffProjects(b, withBackdrop);
+    assert.equal(backdropDiff.empty, false);
+    assert.deepEqual(backdropDiff.costumes, [
+        {sprite: 'Stage', name: 'forest', change: 'added'},
+        {sprite: 'Stage', name: 'forest', change: 'shown'}
+    ]);
 });

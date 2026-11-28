@@ -63,3 +63,8 @@ export const checkSvg = input => {
 
 /** md5 of the UTF-8 bytes, as Scratch names assets. */
 export const md5 = text => SparkMD5.hash(text);
+
+/** md5 of binary data (PNG/JPG costumes). */
+export const md5Bytes = bytes => SparkMD5.ArrayBuffer.hash(
+    bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
+);

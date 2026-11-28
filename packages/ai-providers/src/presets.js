@@ -13,6 +13,12 @@
  * gemini-2.5-* are "no longer available to new users".
  *
  * status: 'tested' (MiniDev's tests passed with it), 'untested', or 'not-recommended'.
+ *
+ * Free first: models with a free tier or free trial come before paid ones, so a family without a
+ * paid plan still gets an assistant. The first agent model is shown pre-filled in the settings.
+ * discoverFreeModels: when the assistant starts, also add the provider's current free models that can
+ *                call tools (the free list changes often; OpenRouter).
+ * imageModels:   models that draw pictures, {model, api, free}; see images.js.
  */
 export const PRESETS = [
     {
@@ -31,6 +37,11 @@ export const PRESETS = [
             helper: ['gemini-flash-lite-latest']
         },
         reasoning: 'low',
+        // No free tier for pictures ("limit: 0" on 2026-11-28): only with a paid Google plan.
+        imageModels: [
+            {model: 'gemini-2.5-flash-image', api: 'gemini', free: false},
+            {model: 'gemini-3.1-flash-image', api: 'gemini', free: false}
+        ],
         capabilities: {tools: true, vision: true},
         status: 'tested',
         notes: 'Free tier available. On the free tier Google may use requests to improve its products.'
@@ -43,9 +54,15 @@ export const PRESETS = [
         keyUrl: 'https://www.agnes-ai.com/',
         needsKey: true,
         free: false,
-        // Pro models need a paid balance; Flash takes over when there is none (seen 2026-11-28:
-        // agnes-3.0-pro "Insufficient user quota", agnes-3.0-flash free trial, tool calls work, ~1 s).
-        models: {agent: ['agnes-3.0-pro', 'agnes-3.0-flash'], helper: ['agnes-3.0-flash']},
+        // Free trial models first (2026-11-28: agnes-3.0-flash and agnes-2.5-flash work and call tools);
+        // agnes-3.0-pro needs a paid balance ("Insufficient user quota").
+        models: {agent: ['agnes-3.0-flash', 'agnes-2.5-flash', 'agnes-3.0-pro'], helper: ['agnes-3.0-flash']},
+        // All three draw pictures on the free trial (2.5 Flash fastest, ~10 s).
+        imageModels: [
+            {model: 'agnes-image-2.5-flash', api: 'agnes', free: true},
+            {model: 'agnes-image-2.1-flash', api: 'agnes', free: true},
+            {model: 'agnes-image-2.0-flash', api: 'agnes', free: true}
+        ],
         capabilities: {tools: true, vision: true},
         status: 'tested',
         notes: 'Tool calling works on agnes-3.0-flash (tested). Pro models need a balance.'
@@ -82,7 +99,14 @@ export const PRESETS = [
         keyUrl: 'https://openrouter.ai/keys',
         needsKey: true,
         free: true,
-        models: {agent: [], helper: []},
+        // "openrouter/free" picks a free model for each request (supports tools).
+        models: {agent: ['openrouter/free'], helper: ['openrouter/free']},
+        discoverFreeModels: true,
+        // No free picture model on OpenRouter (2026-11-28).
+        imageModels: [
+            {model: 'google/gemini-2.5-flash-image', api: 'chat-image', free: false},
+            {model: 'openai/gpt-5-image-mini', api: 'chat-image', free: false}
+        ],
         capabilities: {tools: true, vision: true},
         status: 'untested',
         notes: 'Many models, some free (with low rate limits). Pick one that supports tools.'

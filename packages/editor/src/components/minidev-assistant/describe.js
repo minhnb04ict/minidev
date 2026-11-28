@@ -56,6 +56,16 @@ export const describeChanges = (intl, changes) => {
         const [change, sprite] = key.split('|');
         lines.push(intl.formatMessage(kinds[change], {count, sprite: sprite === 'Stage' ? stageName(intl) : sprite}));
     }
+    for (const c of changes.costumes || []) {
+        const stage = c.sprite === 'Stage';
+        if (c.change === 'added') {
+            lines.push(intl.formatMessage(stage ? messages.changeBackdrop : messages.changeCostume, {name: c.name, sprite: c.sprite}));
+        } else if (c.change === 'removed') {
+            lines.push(intl.formatMessage(messages.changeCostumeRemoved, {name: c.name, sprite: stage ? stageName(intl) : c.sprite}));
+        } else if (stage) {
+            lines.push(intl.formatMessage(messages.changeBackdropShown, {name: c.name}));
+        }
+    }
     if (!lines.length) lines.push(intl.formatMessage(messages.changeOther));
     return lines;
 };
@@ -64,6 +74,8 @@ export const describeChanges = (intl, changes) => {
 export const firstChangedSprite = changes => {
     if (!changes) return null;
     if (changes.sprites.added.length) return changes.sprites.added[0];
+    const costume = (changes.costumes || []).find(c => c.change === 'added');
+    if (costume && !changes.scripts.length) return costume.sprite;
     const script = changes.scripts.find(s => s.change !== 'removed') || changes.scripts[0];
     return script ? script.sprite : null;
 };

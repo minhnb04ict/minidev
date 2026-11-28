@@ -21,7 +21,8 @@ export const DEFAULT_SETTINGS = {
     mode: 'ask',
     helpLevel: 'full',
     childAge: '8-10',
-    rememberKey: true
+    rememberKey: true,
+    paidPictures: false
 };
 
 const safe = fn => {

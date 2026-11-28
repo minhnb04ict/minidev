@@ -5,7 +5,7 @@
  * All helpers return new states; the input is not changed.
  */
 import JSZip from 'jszip';
-import {checkSvg, md5} from './assets.js';
+import {checkSvg, md5, md5Bytes} from './assets.js';
 
 const NOTES_ID = 'minidev-notes';
 const NOTES_HEADER = 'MiniDev project notes (written by the AI assistant; you can edit them):\n';
@@ -50,6 +50,33 @@ const costumeFromSvg = (name, svg) => {
     };
 };
 
+/**
+ * A costume from a picture (PNG for sprites, JPG for backdrops), stored at double resolution like
+ * Scratch 3 does: a 240 px wide picture shows 120 px wide on the stage.
+ * @param {string} name
+ * @param {{bytes: Uint8Array, format: 'png'|'jpg', width: number, height: number}} picture
+ */
+const costumeFromPicture = (name, picture) => {
+    if (!picture || !(picture.bytes instanceof Uint8Array) || !['png', 'jpg'].includes(picture.format)) {
+        throw new Error('the picture is not a PNG or JPG');
+    }
+    if (picture.bytes.length > 2 * 1024 * 1024) throw new Error('the picture file is too big (over 2 MB)');
+    const assetId = md5Bytes(picture.bytes);
+    return {
+        costume: {
+            name,
+            bitmapResolution: 2,
+            dataFormat: picture.format,
+            assetId,
+            md5ext: `${assetId}.${picture.format}`,
+            // In bitmap pixels (Scratch divides by bitmapResolution).
+            rotationCenterX: Math.round(picture.width / 2),
+            rotationCenterY: Math.round(picture.height / 2)
+        },
+        bytes: picture.bytes
+    };
+};
+
 /** Adds an SVG costume to a sprite (or a backdrop when spriteName is "Stage"). */
 export const addCostume = (state, spriteName, name, svg) => {
     const next = cloneState(state);
@@ -62,12 +89,41 @@ export const addCostume = (state, spriteName, name, svg) => {
     return next;
 };
 
-export const createSprite = (state, {name, svg, costumeName, x = 0, y = 0}) => {
+/** Shows a costume (or backdrop for "Stage") now: it becomes the current one. */
+export const selectCostume = (state, spriteName, name) => {
+    const next = cloneState(state);
+    const target = findTarget(next.json, spriteName);
+    const index = target ? target.costumes.findIndex(c => c.name === name) : -1;
+    if (index < 0) throw new Error(`"${spriteName}" has no costume named "${name}"`);
+    target.currentCostume = index;
+    return next;
+};
+
+/** Adds a picture costume (or backdrop for "Stage"); see costumeFromPicture. */
+export const addPictureCostume = (state, spriteName, name, picture) => {
+    const next = cloneState(state);
+    const target = findTarget(next.json, spriteName);
+    if (!target) throw new Error(`no sprite named "${spriteName}"`);
+    if (target.costumes.some(c => c.name === name)) throw new Error(`"${spriteName}" already has a costume named "${name}"`);
+    const {costume, bytes} = costumeFromPicture(name, picture);
+    target.costumes.push(costume);
+    next.assets[costume.md5ext] = bytes;
+    return next;
+};
+
+/**
+ * @param {object} state
+ * @param {{name: string, svg?: string, picture?: object, costumeName?: string, x?: number, y?: number}} sprite
+ *   one of svg (drawn by the model) or picture (from an image model, see costumeFromPicture)
+ */
+export const createSprite = (state, {name, svg, picture, costumeName, x = 0, y = 0}) => {
     const next = cloneState(state);
     if (!name || name === 'Stage' || next.json.targets.some(t => t.name === name)) {
         throw new Error(`a sprite name must be new and not "Stage"; "${name}" cannot be used`);
     }
-    const {costume, svg: cleanSvg} = costumeFromSvg(costumeName || name, svg);
+    const made = picture ? costumeFromPicture(costumeName || name, picture) : costumeFromSvg(costumeName || name, svg);
+    const costume = made.costume;
+    const cleanSvg = picture ? made.bytes : made.svg;
     const layerOrder = Math.max(0, ...next.json.targets.map(t => t.layerOrder || 0)) + 1;
     next.json.targets.push({
         isStage: false,

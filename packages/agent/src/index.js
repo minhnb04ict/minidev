@@ -3,7 +3,8 @@ export {createVmRunner, MAX_RUN_SECONDS} from './runner.js';
 export {TOOLS, toolDefinitions, getTool} from './tools.js';
 export {buildSystemPrompt} from './prompt.js';
 export {buildTurnMessage, estimateTokens, shrinkOldTurns} from './context.js';
-export {checkSvg, md5} from './assets.js';
+export {checkSvg, md5, md5Bytes} from './assets.js';
+export {pictureStyle, removeBackground, visibleBounds, fitInside, coverCrop, borderColor} from './image-tools.js';
 export {
-    cloneState, fromSb3, toSb3, addCostume, createSprite, readNotes, writeNotes
+    cloneState, fromSb3, toSb3, addCostume, addPictureCostume, selectCostume, createSprite, readNotes, writeNotes
 } from './project-state.js';

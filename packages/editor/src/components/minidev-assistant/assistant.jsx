@@ -9,12 +9,13 @@ import classNames from 'classnames';
 import {connect} from 'react-redux';
 import {injectIntl, intlShape} from 'react-intl';
 import {AgentSession} from '@minidev/agent';
-import {createProvider, getPreset} from '@minidev/ai-providers';
+import {createProvider, getPreset, modelsForAssistant} from '@minidev/ai-providers';
 import {getIsShowingProject} from '../../reducers/project-state';
 import {setStageSize} from '../../reducers/stage-size';
 import {STAGE_SIZE_MODES} from '../../lib/layout-constants';
 import {createVmHost} from '../../lib/minidev/ai/vm-host';
 import {createEditorRunner} from '../../lib/minidev/ai/editor-runner';
+import {createPictureService, createPictureMaker} from '../../lib/minidev/ai/picture-maker';
 import {loadSettings, getApiKey, hasPin, checkPin} from '../../lib/minidev/ai/settings';
 import SettingsForm from './settings-form.jsx';
 import RichText from './rich-text.jsx';
@@ -207,10 +208,15 @@ class MiniDevAssistant extends React.Component {
         const preset = getPreset(settings.preset);
         const apiKey = preset.needsKey ? await getApiKey(preset.id) : '';
         const provider = createProvider({preset: preset.id, apiKey, baseUrl: settings.baseUrl || undefined, browser: true});
+        // A model chosen in settings goes first; the defaults stay as a fallback if it cannot be used.
+        let models = settings.model ? [settings.model, ...preset.models.agent.filter(m => m !== settings.model)] : preset.models.agent;
+        if (preset.discoverFreeModels) models = [...models, ...(await this.freeModels(provider, models))];
+        // Pictures: free picture models of every provider with a saved key (paid ones only if allowed).
+        const pictures = await createPictureService({allowPaid: settings.paidPictures});
         this.session = new AgentSession({
             provider,
-            // A model chosen in settings goes first; the defaults stay as a fallback if it cannot be used.
-            models: settings.model ? [settings.model, ...preset.models.agent.filter(m => m !== settings.model)] : preset.models.agent,
+            models,
+            makePicture: pictures.available ? createPictureMaker(pictures, this.handleEvent) : undefined,
             helperModels: preset.models.helper,
             reasoning: preset.reasoning,
             host: this.host,
@@ -222,6 +228,15 @@ class MiniDevAssistant extends React.Component {
             onEvent: this.handleEvent
         });
         return this.session;
+    }
+    /** The provider's current free models that can call tools (the list changes often), as extra fallbacks. */
+    async freeModels (provider, already) {
+        try {
+            const free = modelsForAssistant(await provider.listModels()).filter(m => m.free && m.tools);
+            return free.map(m => m.id).filter(id => !already.includes(id)).slice(0, 5);
+        } catch (e) {
+            return [];
+        }
     }
     addItem (type, data) {
         this.setState(state => ({items: [...state.items, item(type, data)]}));
@@ -251,6 +266,15 @@ class MiniDevAssistant extends React.Component {
             break;
         case 'fallback':
             this.addItem('activity', {text: intl.formatMessage(messages.fallback)});
+            break;
+        case 'drawing': {
+            const text = intl.formatMessage(messages.drawing);
+            this.setState({activity: text});
+            this.addItem('activity', {text});
+            break;
+        }
+        case 'picture_fallback':
+            this.addItem('activity', {text: intl.formatMessage(messages.pictureFallback)});
             break;
         case 'waiting':
             this.startCountdown(event.seconds);

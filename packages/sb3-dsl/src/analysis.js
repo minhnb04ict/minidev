@@ -174,9 +174,11 @@ export const projectMap = project => {
 };
 
 /**
- * What changed from `before` to `after`, script by script (moving a script around is not a change).
+ * What changed from `before` to `after`: sprites, scripts (moving a script around is not a change),
+ * costumes and backdrops (added, removed, or which one is shown).
  * @returns {{sprites: {added: string[], removed: string[]}, scripts: Array<{sprite: string, id: string,
- *   change: 'added'|'removed'|'changed', text: string}>, empty: boolean}}
+ *   change: 'added'|'removed'|'changed', text: string}>,
+ *   costumes: Array<{sprite: string, name: string, change: 'added'|'removed'|'shown'}>, empty: boolean}}
  */
 export const diffProjects = (before, after) => {
     const names = p => new Set(p.targets.map(targetName));
@@ -199,5 +201,21 @@ export const diffProjects = (before, after) => {
         }
         for (const [id, text] of oldScripts) scripts.push({sprite: name, id, change: 'removed', text});
     }
-    return {sprites, scripts, empty: !sprites.added.length && !sprites.removed.length && !scripts.length};
+    const costumes = [];
+    for (const target of after.targets) {
+        const name = targetName(target);
+        const old = before.targets.find(t => targetName(t) === name);
+        if (!old) continue; // a new sprite is reported as a sprite
+        const oldNames = (old.costumes || []).map(c => c.name);
+        const newNames = (target.costumes || []).map(c => c.name);
+        for (const n of newNames) if (!oldNames.includes(n)) costumes.push({sprite: name, name: n, change: 'added'});
+        for (const n of oldNames) if (!newNames.includes(n)) costumes.push({sprite: name, name: n, change: 'removed'});
+        const shownBefore = oldNames[old.currentCostume || 0];
+        const shownAfter = newNames[target.currentCostume || 0];
+        if (shownAfter !== shownBefore) costumes.push({sprite: name, name: shownAfter, change: 'shown'});
+    }
+    return {
+        sprites, scripts, costumes,
+        empty: !sprites.added.length && !sprites.removed.length && !scripts.length && !costumes.length
+    };
 };

@@ -8,12 +8,33 @@
 import {
     projectMap, findReferences, readScripts, writeScripts, deleteScript
 } from '@minidev/sb3-dsl';
-import {addCostume, createSprite, readNotes, writeNotes} from './project-state.js';
+import {addCostume, addPictureCostume, createSprite, readNotes, selectCostume, writeNotes} from './project-state.js';
 
 const SVG_HELP = 'A complete <svg> with width and height (at most 480x360; sprites usually 40-150 px), ' +
     'flat cartoon shapes (rect, circle, ellipse, path, polygon) and solid fills. No text, images, links or scripts.';
 
 const str = description => ({type: 'string', description});
+
+const PICTURE_HELP = 'A short description of the picture in English (what it is, colours, pose), for example ' +
+    '"a smiling orange cat astronaut waving". A picture model draws it in MiniDev\'s cartoon style; ' +
+    'the background is removed for sprites.';
+
+/**
+ * Draws with the picture model when asked to (and available), else uses the SVG.
+ * @returns {Promise<{picture?: object, svg?: string, note?: string}>}
+ */
+const drawing = async ({picture, svg}, kind, ctx) => {
+    if (picture && ctx.makePicture) {
+        try {
+            return {picture: await ctx.makePicture(String(picture), kind)};
+        } catch (e) {
+            if (svg) return {svg, note: `the picture model failed (${e.message}); the SVG was used`};
+            throw new Error(`the picture model failed (${e.message}). Draw it as SVG instead (svg argument).`);
+        }
+    }
+    if (svg) return {svg};
+    throw new Error(ctx.makePicture ? 'give a picture description or an svg' : 'give the costume as svg');
+};
 const object = (properties, required = Object.keys(properties)) => ({type: 'object', properties, required});
 
 /**
@@ -85,27 +106,44 @@ export const TOOLS = [
     },
     {
         name: 'create_sprite',
-        description: `Creates a new sprite with one costume drawn as SVG. ${SVG_HELP}`,
+        description: 'Creates a new sprite with one costume: either a picture (drawn by a picture model, nicer) ' +
+            `or an SVG you write. ${SVG_HELP}`,
         parameters: object({
             name: str('New sprite name (short, may be Vietnamese)'),
-            svg: str('The costume as SVG'),
+            picture: str(PICTURE_HELP),
+            svg: str('The costume as SVG (use when no picture is wanted, or as a backup)'),
             x: {type: 'number', description: 'Start x (-240 to 240)'},
             y: {type: 'number', description: 'Start y (-180 to 180)'}
-        }, ['name', 'svg']),
+        }, ['name']),
         modifies: true,
-        run: ({name, svg, x, y}, ctx) => {
-            ctx.setDraft(createSprite(ctx.getDraft(), {name, svg, x: Number(x) || 0, y: Number(y) || 0}));
-            return {ok: true, sprite: name};
+        drawing: true,
+        run: async ({name, picture, svg, x, y}, ctx) => {
+            const made = await drawing({picture, svg}, 'sprite', ctx);
+            ctx.setDraft(createSprite(ctx.getDraft(), {name, ...made, x: Number(x) || 0, y: Number(y) || 0}));
+            return {ok: true, sprite: name, drawnAs: made.picture ? 'picture' : 'svg', note: made.note};
         }
     },
     {
         name: 'add_costume',
-        description: `Adds an SVG costume to a sprite, or a backdrop when sprite is "Stage". ${SVG_HELP} Backdrops should be 480x360.`,
-        parameters: object({sprite: str('Sprite name, or "Stage" for a backdrop'), name: str('Costume name'), svg: str('The costume as SVG')}),
+        description: 'Adds a costume to a sprite, or a backdrop when sprite is "Stage": a picture (drawn by a picture ' +
+            `model) or an SVG you write. ${SVG_HELP} SVG backdrops should be 480x360.`,
+        parameters: object({
+            sprite: str('Sprite name, or "Stage" for a backdrop'),
+            name: str('Costume name'),
+            picture: str(PICTURE_HELP),
+            svg: str('The costume as SVG (use when no picture is wanted, or as a backup)'),
+            make_current: {type: 'boolean', description: 'Show it right away (for example a new backdrop the child asked for)'}
+        }, ['sprite', 'name']),
         modifies: true,
-        run: ({sprite, name, svg}, ctx) => {
-            ctx.setDraft(addCostume(ctx.getDraft(), sprite, name, svg));
-            return {ok: true, sprite, costume: name};
+        drawing: true,
+        run: async ({sprite, name, picture, svg, make_current: makeCurrent}, ctx) => {
+            const made = await drawing({picture, svg}, sprite === 'Stage' ? 'backdrop' : 'sprite', ctx);
+            let next = made.picture ?
+                addPictureCostume(ctx.getDraft(), sprite, name, made.picture) :
+                addCostume(ctx.getDraft(), sprite, name, made.svg);
+            if (makeCurrent) next = selectCostume(next, sprite, name);
+            ctx.setDraft(next);
+            return {ok: true, sprite, costume: name, drawnAs: made.picture ? 'picture' : 'svg', note: made.note};
         }
     },
     {
@@ -192,10 +230,20 @@ const summarizeCreated = created => ({
 
 export const READ_ONLY_TOOLS = new Set(['get_project_map', 'read_scripts', 'find_references', 'run_project', 'update_plan', 'ask_user']);
 
+/** Without a picture model, drawing tools only take SVG. */
+const withoutPicture = parameters => {
+    const {picture, ...properties} = parameters.properties;
+    return {...parameters, properties};
+};
+
 /** Tool definitions for the provider (without the run functions). */
-export const toolDefinitions = ({readOnly = false, canRun = true} = {}) => TOOLS
+export const toolDefinitions = ({readOnly = false, canRun = true, canDraw = false} = {}) => TOOLS
     .filter(t => !readOnly || READ_ONLY_TOOLS.has(t.name))
     .filter(t => canRun || t.name !== 'run_project')
-    .map(({name, description, parameters}) => ({name, description, parameters}));
+    .map(({name, description, parameters, drawing: draws}) => ({
+        name,
+        description,
+        parameters: draws && !canDraw ? withoutPicture(parameters) : parameters
+    }));
 
 export const getTool = name => TOOLS.find(t => t.name === name);

@@ -37,6 +37,8 @@ export class AgentSession {
      * @param {string[]} [options.helperModels] cheap models for summaries
      * @param {ProjectHost} options.host
      * @param {Function} [options.run] project runner (createVmRunner); without it run_project is not offered
+     * @param {(description: string, kind: 'sprite'|'backdrop', options: {signal?: AbortSignal}) => Promise<object>} [options.makePicture]
+     *   draws a costume with a picture model and returns {bytes, format, width, height}; without it, SVG only
      * @param {'ask'|'auto'} [options.mode] ask: changes wait for accept(); auto: applied at once
      * @param {'full'|'hint'} [options.helpLevel] hint: read-only tools, the child builds it
      * @param {string} [options.language] 'vi' or 'en'
@@ -52,6 +54,7 @@ export class AgentSession {
         this.helperModels = options.helperModels || [];
         this.host = options.host;
         this.run = options.run;
+        this.makePicture = options.makePicture;
         this.mode = options.mode || 'ask';
         this.helpLevel = options.helpLevel || 'full';
         this.language = options.language || 'vi';
@@ -75,11 +78,14 @@ export class AgentSession {
     }
 
     systemPrompt () {
-        return buildSystemPrompt({language: this.language, helpLevel: this.helpLevel, canRun: !!this.run, childAge: this.childAge});
+        return buildSystemPrompt({
+            language: this.language, helpLevel: this.helpLevel, canRun: !!this.run, canDraw: !!this.makePicture,
+            childAge: this.childAge
+        });
     }
 
     tools () {
-        return toolDefinitions({readOnly: this.helpLevel === 'hint', canRun: !!this.run});
+        return toolDefinitions({readOnly: this.helpLevel === 'hint', canRun: !!this.run, canDraw: !!this.makePicture});
     }
 
     async compact (signal) {
@@ -137,6 +143,10 @@ export class AgentSession {
                 modified = true;
             },
             run: this.run,
+            makePicture: this.makePicture && (async (description, kind) => {
+                this.emit({type: 'drawing', description, kind});
+                return this.makePicture(description, kind, {signal});
+            }),
             emit: event => this.emit(event)
         };
 

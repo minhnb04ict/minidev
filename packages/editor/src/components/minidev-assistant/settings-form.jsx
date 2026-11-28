@@ -15,8 +15,12 @@ class SettingsForm extends React.Component {
     constructor (props) {
         super(props);
         bindAll(this, ['handleChange', 'handleSave', 'handleTest', 'handleClearPin', 'handleLoadModels']);
+        const preset = getPreset(props.settings.preset);
         this.state = {
             ...props.settings,
+            // Pre-filled with the provider's recommended (free first) model; the child's grown-up may change it.
+            model: props.settings.model || preset.models.agent[0] || '',
+            paidPictures: !!props.settings.paidPictures,
             keyInput: '',
             savedKey: '',
             pinInput: '',
@@ -38,7 +42,7 @@ class SettingsForm extends React.Component {
         const {name, type, checked, value} = e.target;
         this.setState({[name]: type === 'checkbox' ? checked : value, testResult: null});
         if (name === 'preset') {
-            this.setState({model: '', baseUrl: '', models: []});
+            this.setState({model: getPreset(value).models.agent[0] || '', baseUrl: '', models: []});
             this.loadKey(value);
         }
     }
@@ -114,8 +118,10 @@ class SettingsForm extends React.Component {
             this.setState({testResult: {ok: false, text: this.props.intl.formatMessage(messages.chooseModel)}});
             return;
         }
-        const {preset, baseUrl, model, mode, helpLevel, childAge, rememberKey, keyInput, pinInput} = this.state;
-        const settings = {preset, baseUrl, model: model.trim(), mode, helpLevel, childAge, rememberKey};
+        const {preset, baseUrl, model, mode, helpLevel, childAge, rememberKey, keyInput, pinInput, paidPictures} = this.state;
+        // The recommended model is stored as "default", so later updates of the recommendation apply.
+        const chosen = model.trim() === getPreset(preset).models.agent[0] ? '' : model.trim();
+        const settings = {preset, baseUrl, model: chosen, mode, helpLevel, childAge, rememberKey, paidPictures};
         saveSettings(settings);
         if (keyInput.trim()) await setApiKey(preset, keyInput.trim(), rememberKey);
         if (pinInput) await setPin(pinInput);
@@ -205,9 +211,7 @@ class SettingsForm extends React.Component {
 
                 <label className={styles.field}>
                     <span>
-                        {preset.models.agent.length ?
-                            t(messages.model, {models: preset.models.agent.join(', ')}) :
-                            t(messages.modelRequired)}
+                        {preset.models.agent.length ? t(messages.modelPrefilled) : t(messages.modelRequired)}
                         <button
                             type="button"
                             className={styles.linkButton}
@@ -233,6 +237,17 @@ class SettingsForm extends React.Component {
                             >{m.free ? t(messages.freeModel) : ''}</option>
                         ))}
                     </datalist>
+                </label>
+
+                <p className={styles.note}>{t(messages.picturesNote)}</p>
+                <label className={styles.check}>
+                    <input
+                        name="paidPictures"
+                        type="checkbox"
+                        checked={this.state.paidPictures}
+                        onChange={this.handleChange}
+                    />
+                    <span>{t(messages.paidPictures)}</span>
                 </label>
 
                 <label className={styles.field}>
