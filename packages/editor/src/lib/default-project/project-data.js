@@ -11,6 +11,11 @@ let messages = defineMessages({
 
 messages = {...messages, ...sharedMessages};
 
+// MiniDev: md5 of robot-a.svg / robot-b.svg. Update these if the files change
+// (the compat tests check that they match).
+export const ROBOT_A_MD5 = '383b769f0fd9e190543376958fae6abe';
+export const ROBOT_B_MD5 = 'a5125bfba6623b0bdf2e8ad564331005';
+
 // use the default message if a translation function is not passed
 const defaultTranslator = msgObj => msgObj.defaultMessage;
 
@@ -51,7 +56,8 @@ const projectData = translateFunction => {
             },
             {
                 isStage: false,
-                name: translator(messages.sprite, {index: 1}),
+                // MiniDev: the default sprite is an astronaut robot.
+                name: 'Robot',
                 variables: {},
                 lists: {},
                 broadcasts: {},
@@ -60,13 +66,22 @@ const projectData = translateFunction => {
                 currentCostume: 0,
                 costumes: [
                     {
-                        assetId: '927d672925e7b99f7813735c484c6922',
-                        name: translator(messages.costume, {index: 1}),
+                        assetId: ROBOT_A_MD5,
+                        name: 'robot-a',
                         bitmapResolution: 1,
-                        md5ext: '927d672925e7b99f7813735c484c6922.svg',
+                        md5ext: `${ROBOT_A_MD5}.svg`,
                         dataFormat: 'svg',
-                        rotationCenterX: 30.74937882782359,
-                        rotationCenterY: 58.864768144346826
+                        rotationCenterX: 48,
+                        rotationCenterY: 62
+                    },
+                    {
+                        assetId: ROBOT_B_MD5,
+                        name: 'robot-b',
+                        bitmapResolution: 1,
+                        md5ext: `${ROBOT_B_MD5}.svg`,
+                        dataFormat: 'svg',
+                        rotationCenterX: 48,
+                        rotationCenterY: 62
                     }
                 ],
                 sounds: [],

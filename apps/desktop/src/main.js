@@ -1,6 +1,7 @@
 // MiniDev desktop: an Electron window that runs the same editor build as the web app.
 const {app, BrowserWindow, net, protocol, shell} = require('electron');
 const fs = require('node:fs');
+const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {getEditorRoot, resolveEditorFile} = require('./paths');
 
@@ -19,6 +20,12 @@ protocol.registerSchemesAsPrivileged([{
         stream: true
     }
 }]);
+
+// Window and taskbar icon (same artwork as assets/brand/logo.svg).
+const APP_ICON = path.join(__dirname, '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+
+// Windows groups taskbar buttons and shows the icon by this id.
+if (process.platform === 'win32') app.setAppUserModelId('org.minidev.desktop');
 
 const editorRoot = getEditorRoot({
     isPackaged: app.isPackaged,
@@ -51,6 +58,7 @@ const createWindow = () => {
         minWidth: 1024,
         minHeight: 640,
         title: 'MiniDev',
+        icon: APP_ICON,
         autoHideMenuBar: true,
         webPreferences: {
             contextIsolation: true,

@@ -28,5 +28,5 @@ dependencies only and are not shipped in the web app or the desktop app.
 
 ## Assets
 
-- `packages/editor/src/lib/default-project/dango.svg` is based on Twemoji, CC BY 4.0.
-- `assets/brand/logo.svg` and the generated icons are original MiniDev artwork.
+- `assets/brand/logo.svg`, the generated icons and the default astronaut robot sprite
+  (`packages/editor/src/lib/default-project/robot-*.svg`) are original MiniDev artwork.

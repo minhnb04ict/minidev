@@ -108,6 +108,7 @@ import SeeInsideButton from './tw-see-inside.jsx';
 import {notScratchDesktop} from '../../lib/isScratchDesktop.js';
 import {APP_NAME} from '../../lib/brand.js';
 import {MINIDEV_FEEDBACK_URL} from '../../lib/minidev/links.js';
+import minidevLogo from '../../lib/minidev/logo.svg';
 
 const ariaMessages = defineMessages({
     tutorials: {
@@ -493,6 +494,16 @@ class MenuBar extends React.Component {
             >
                 <div className={styles.mainMenu}>
                     <div className={styles.fileGroup}>
+                        {/* MiniDev: app logo */}
+                        <div className={classNames(styles.menuBarItem)}>
+                            <img
+                                alt={APP_NAME}
+                                className={styles.scratchLogo}
+                                draggable={false}
+                                src={minidevLogo}
+                                title={APP_NAME}
+                            />
+                        </div>
                         {this.props.errors.length > 0 && <div>
                             <MenuLabel
                                 open={this.props.errorsMenuOpen}
