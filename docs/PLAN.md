@@ -262,7 +262,7 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 
 **2026-11-28: phần 1/4, thư viện `@minidev/sb3-dsl` (xong, đã kiểm thử)**
 - DSL theo cú pháp scratchblocks tiếng Anh (AI dùng, trẻ không nhìn thấy). Đặc tả: `docs/DSL.md`.
-- Danh mục 125 khối (Chuyển động, Hiển thị, Âm thanh, Sự kiện, Điều khiển, Cảm biến, Phép toán, Biến, Danh sách, Bút vẽ), cũng chính là whitelist.
+- Danh mục 128 khối (Chuyển động, Hiển thị, Âm thanh, Sự kiện, Điều khiển, Cảm biến, Phép toán, Biến, Danh sách, Bút vẽ), cũng chính là whitelist.
 - Biên dịch text → khối `.sb3`, dịch ngược khối → text, kiểm tra tên trang phục/âm thanh/nhân vật, lỗi có số dòng và gợi ý.
 - Hàm làm việc trên project: đọc, thêm, thay, xóa script; `validateProject` phát hiện khối/extension Scratch không có.
 - Test: 14 test đơn vị (mọi khối trong danh mục đều chuyển hai chiều ổn định) và 4 test chạy chương trình DSL trên scratch-vm chính thức, kiểm tra đúng kết quả.
