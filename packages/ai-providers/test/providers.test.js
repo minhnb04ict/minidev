@@ -285,3 +285,13 @@ test('a daily free-tier limit is reported as "quota" (waiting a minute will not 
     const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
     await assert.rejects(provider.chat({model: 'm', messages: []}), e => e.code === 'quota');
 });
+
+test('when every model is out of daily quota, the error says "quota" (not a vague failure)', async () => {
+    resetCooldowns();
+    const provider = {chat: async () => {
+        throw new AIError('quota', 'per day limit', {retryAfter: 3600});
+    }};
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'quota');
+    // The next request does not even call the provider, and still explains why.
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'quota' && /quota/.test(e.message));
+});

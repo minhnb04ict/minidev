@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {beforeEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readScripts, writeScripts} from '@minidev/sb3-dsl';
@@ -57,6 +57,9 @@ const scriptedProvider = steps => {
 };
 
 const call = (name, args, id = name) => ({id, name, args});
+
+// Cooldowns and learned rate limits live in the providers module; start every test clean.
+beforeEach(() => resetCooldowns());
 
 test('checkSvg accepts simple drawings and rejects active or external content', () => {
     const ok = checkSvg('<svg viewBox="0 0 50 30"><rect width="50" height="30" fill="red"/></svg>');
@@ -209,9 +212,9 @@ test('ask_user ends the turn with a question', async () => {
 });
 
 test('a failed request leaves the conversation as it was, so the child can resend', async () => {
-    const provider = scriptedProvider([new AIError('quota', 'out of credits'), {text: 'ok'}]);
+    const provider = scriptedProvider([new AIError('auth', 'wrong key'), {text: 'ok'}]);
     const session = new AgentSession({provider, models: ['m1'], host: memoryHost()});
-    await assert.rejects(session.send('xin chào'), e => e.code === 'quota');
+    await assert.rejects(session.send('xin chào'), e => e.code === 'auth');
     assert.equal(session.messages.length, 0);
     const again = await session.send('xin chào');
     assert.equal(again.text, 'ok');

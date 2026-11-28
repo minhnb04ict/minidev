@@ -127,5 +127,13 @@ export const chatWithFallback = async (provider, request, models, options = {}) 
             }
         }
     }
-    throw lastError || new AIError('server', 'no model is available right now');
+    if (lastError) throw lastError;
+    // Every model is resting from an earlier failure: report why, so the UI can explain it.
+    const reasons = list.map(m => cooldowns.get(m)).filter(Boolean);
+    if (reasons.length && reasons.every(r => r.reason === 'quota')) {
+        throw new AIError('quota', 'every model has used up its quota for now (free tiers reset daily)');
+    }
+    const waitSeconds = Math.ceil(Math.min(...list.map(m => waitFor(m, now()))) / 1000);
+    throw new AIError(reasons.some(r => r.reason === 'rate_limit') ? 'rate_limit' : 'server',
+        `no model is available right now; try again in about ${waitSeconds} s`, {retryAfter: waitSeconds});
 };
