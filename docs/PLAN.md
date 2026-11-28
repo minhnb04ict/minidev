@@ -292,3 +292,18 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Test: 13 test agent (model giả), 2 test chạy thử trên scratch-vm chính thức, 1 test live 2 lượt với Gemini (đạt: giữ script trẻ tự viết, tạo nhân vật táo, biến điểm, `.sb3` hợp lệ).
 
 **Tiếp theo:** phần 4, bảng AI trong editor (cài đặt nhà cung cấp và key, chat, kế hoạch, xem trước/chấp nhận, hoàn tác, chạy thử có renderer, hồ sơ người dùng).
+
+**2026-11-28: phần 4/4, bảng "Bạn AI" trong editor (xong, đã chạy đầu-cuối với Gemini thật trong app desktop)**
+- Bảng bên phải sân khấu (thu gọn được). Hiện: kế hoạch, các bước AI đang làm bằng lời dễ hiểu, câu trả lời có gạch đầu dòng/chữ đậm, thẻ "Thay đổi đã sẵn sàng" với nút **Dùng thay đổi này / Không, cảm ơn**, nút **Hoàn tác**, nút **Dừng**, đếm ngược khi bị giới hạn tốc độ, thông báo lỗi thân thiện (sai khóa, hết lượt miễn phí, mất mạng...).
+- Cài đặt AI (cho phụ huynh/giáo viên, có thể khóa bằng PIN): nhà cung cấp, khóa API, model, chế độ hỏi trước/làm luôn, mức trợ giúp (làm cùng/chỉ gợi ý), tuổi của trẻ, nút kiểm tra kết nối.
+- Khóa API: desktop mã hóa bằng hệ điều hành (Electron safeStorage, qua preload); web lưu trong trình duyệt, có tùy chọn chỉ giữ trong phiên cho máy dùng chung.
+- Chạy thử trong editor dùng VM ẩn **có renderer**, nên chạm cạnh/va chạm kiểm tra được; WebGL được giải phóng sau mỗi lần chạy.
+- Cửa sổ hẹp (< 1500 px): sân khấu tự chuyển cỡ nhỏ khi mở bảng. Đang tải project thì khóa ô nhập (tránh áp thay đổi vào nhầm project).
+- Kiểm thử: test host đọc/ghi project trên VM của MiniDev; smoke test desktop kiểm tra có bảng AI và trang không bị tràn; test đầu-cuối thật (`MINIDEV_E2E_PROMPT`, chỉ chạy trên máy có khóa): gõ yêu cầu → Gemini viết khối, vẽ nhân vật táo → chấp nhận → khối xuất hiện trong vùng làm việc (7–99 giây tùy giới hạn miễn phí).
+- Gemini gọi trực tiếp từ app được (không bị CORS chặn).
+
+**Còn mở sau giai đoạn 1:**
+- Hạn mức miễn phí Gemini rất thấp (khoảng 20 lượt/ngày mỗi model): một buổi học dùng hết. Cần: nhớ model đã hết lượt qua các lần mở app; cho phép đổi model giữa lượt khi hết hạn mức; hướng dẫn phụ huynh các lựa chọn khác (OpenRouter, Agnes...).
+- Bộ 20 yêu cầu mẫu để chấm chất lượng từng model (Flash-Lite yếu hơn rõ rệt).
+- Xem trước khối dạng "mờ" trước khi chấp nhận (hiện là danh sách thay đổi); nhập bằng giọng nói; lưu lịch sử chat theo project; đặt tên khối bằng ngôn ngữ của trẻ trong câu trả lời.
+- ESLint của editor còn báo lỗi định dạng (độ dài dòng, JSDoc) ở các file MiniDev mới.

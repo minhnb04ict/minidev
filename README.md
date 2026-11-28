@@ -34,6 +34,19 @@ npm test             # kiểm tra tương thích .sb3
 Kiểm tra nhanh app desktop (dùng trong CI): đặt biến `MINIDEV_SMOKE_TEST=<đường dẫn ảnh.png>` rồi chạy `npm run desktop`.
 App sẽ tự mở, kiểm tra editor hiển thị, chụp màn hình và thoát.
 
+## Bạn AI (trợ lý lập trình)
+
+Bảng bên phải editor. Phụ huynh hoặc giáo viên mở **⚙ Cài đặt AI**, chọn nhà cung cấp (mặc định Google Gemini,
+có khóa miễn phí tại https://aistudio.google.com/apikey) và nhập khóa API. Yêu cầu đi thẳng từ máy tới nhà cung cấp.
+Chi tiết: [docs/AGENT.md](docs/AGENT.md).
+
+Kiểm thử với AI thật (cần `GEMINI_API_KEY` trong `.env`, không chạy trong CI):
+
+```bash
+npm run test:live
+MINIDEV_E2E_PROMPT="Cho Robot đi qua lại" node --env-file=.env node_modules/electron/cli.js apps/desktop
+```
+
 ## Tương thích Scratch
 
 MiniDev khóa các tùy chọn của TurboWarp làm project chạy khác trên Scratch

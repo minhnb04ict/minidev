@@ -1,9 +1,10 @@
 // MiniDev desktop: an Electron window that runs the same editor build as the web app.
-const {app, BrowserWindow, net, protocol, shell} = require('electron');
+const {app, BrowserWindow, ipcMain, net, protocol, safeStorage, shell} = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {getEditorRoot, resolveEditorFile} = require('./paths');
+const {createSecretStore} = require('./secrets');
 
 const SCHEME = 'minidev';
 const APP_ORIGIN = `${SCHEME}://app`;
@@ -43,6 +44,14 @@ const registerEditorProtocol = () => {
     });
 };
 
+// AI keys, encrypted by the operating system. Only the editor page may ask for them.
+const registerSecrets = () => {
+    const store = createSecretStore({file: path.join(app.getPath('userData'), 'secrets.json'), safeStorage});
+    const fromEditor = event => isAppUrl(event.senderFrame ? event.senderFrame.url : '');
+    ipcMain.handle('minidev:secrets:get', (event, name) => (fromEditor(event) ? store.get(name) : ''));
+    ipcMain.handle('minidev:secrets:set', (event, name, value) => (fromEditor(event) ? store.set(name, value) : false));
+};
+
 const isAppUrl = url => url.startsWith(`${APP_ORIGIN}/`) || url === APP_ORIGIN;
 
 const openExternally = url => {
@@ -63,7 +72,8 @@ const createWindow = () => {
         webPreferences: {
             contextIsolation: true,
             nodeIntegration: false,
-            sandbox: true
+            sandbox: true,
+            preload: path.join(__dirname, 'preload.js')
         }
     });
 
@@ -82,6 +92,26 @@ const createWindow = () => {
 
     win.loadURL(`${APP_ORIGIN}/editor.html`);
     if (process.env.MINIDEV_SMOKE_TEST) runSmokeTest(win, process.env.MINIDEV_SMOKE_TEST);
+    if (process.env.MINIDEV_E2E_PROMPT) {
+        // Local check of the AI buddy with a real provider (see e2e.js).
+        win.webContents.once('did-finish-load', async () => {
+            const {runAssistantE2E} = require('./e2e');
+            try {
+                const result = await runAssistantE2E(win, {
+                    prompt: process.env.MINIDEV_E2E_PROMPT,
+                    apiKey: process.env.GEMINI_API_KEY || '',
+                    screenshot: process.env.MINIDEV_E2E_SCREENSHOT || 'minidev-e2e.png'
+                });
+                // eslint-disable-next-line no-console
+                console.log(`E2E RESULT ${JSON.stringify(result)}`);
+                app.exit(result.accepted && result.blocksAfter > result.blocksBefore ? 0 : 1);
+            } catch (e) {
+                // eslint-disable-next-line no-console
+                console.error(`E2E FAIL ${e.stack || e}`);
+                app.exit(1);
+            }
+        });
+    }
     return win;
 };
 
@@ -101,10 +131,13 @@ const runSmokeTest = (win, screenshotPath) => {
                 title: document.title,
                 lang: document.documentElement.lang,
                 hasWorkspace: !!document.querySelector('.blocklyWorkspace'),
-                hasStage: !!document.querySelector('canvas')
+                hasStage: !!document.querySelector('canvas'),
+                hasAssistant: !!document.querySelector('[data-minidev="assistant"], [data-minidev="assistant-open"]'),
+                pageOverflows: document.documentElement.scrollHeight > window.innerHeight + 1 ||
+                    document.documentElement.scrollWidth > window.innerWidth + 1
             })`);
             let result = await check();
-            for (let i = 0; i < 40 && !(result.hasWorkspace && result.hasStage); i++) {
+            for (let i = 0; i < 40 && !(result.hasWorkspace && result.hasStage && result.hasAssistant); i++) {
                 await new Promise(resolve => setTimeout(resolve, 500));
                 result = await check();
             }
@@ -114,7 +147,7 @@ const runSmokeTest = (win, screenshotPath) => {
             clearTimeout(timeout);
             // eslint-disable-next-line no-console
             console.log(`SMOKE RESULT ${JSON.stringify(result)}`);
-            app.exit(result.hasWorkspace && result.hasStage ? 0 : 1);
+            app.exit(result.hasWorkspace && result.hasStage && result.hasAssistant && !result.pageOverflows ? 0 : 1);
         } catch (e) {
             fail(e.stack || String(e));
         }
@@ -138,6 +171,7 @@ if (!app.requestSingleInstanceLock()) {
             console.error(`MiniDev: editor build not found in ${editorRoot}. Run "npm run build:web" first.`);
         }
         registerEditorProtocol();
+        registerSecrets();
         createWindow();
         app.on('activate', () => {
             if (BrowserWindow.getAllWindows().length === 0) createWindow();

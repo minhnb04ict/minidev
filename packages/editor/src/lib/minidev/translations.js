@@ -1,13 +1,95 @@
 // MiniDev: translation overrides, applied after TurboWarp's translations.
-// Keys are react-intl message ids. Keep `en` and `vi` in sync.
+// Keys are react-intl message ids. English texts are the defaultMessage values in the source.
+
+const vi = {
+    'tw.guiDefaultTitle': 'Lập trình kéo thả cho trẻ em',
+
+    // AI assistant panel (components/minidev-assistant/messages.js)
+    'minidev.ai.title': 'Bạn AI',
+    'minidev.ai.open': 'Mở Bạn AI',
+    'minidev.ai.close': 'Đóng',
+    'minidev.ai.settings': 'Cài đặt AI',
+    'minidev.ai.back': 'Quay lại',
+    'minidev.ai.placeholder': 'Bạn muốn làm gì? (Enter để gửi)',
+    'minidev.ai.send': 'Gửi',
+    'minidev.ai.stop': 'Dừng',
+    'minidev.ai.welcome': 'Chào bạn! Mình là Bạn AI, cùng bạn lập trình. Hãy nói điều bạn muốn làm, ví dụ: "Cho robot đi qua lại" hoặc "Thêm quả táo rơi từ trên trời".',
+    'minidev.ai.needsSetup': 'Bạn AI chưa được cài đặt. Hãy nhờ bố mẹ hoặc thầy cô mở Cài đặt AI và nhập khóa AI.',
+    'minidev.ai.setUpNow': 'Mở Cài đặt AI',
+    'minidev.ai.thinking': 'Đang suy nghĩ...',
+    'minidev.ai.waiting': 'AI miễn phí cần nghỉ một chút. Tiếp tục sau {seconds} giây...',
+    'minidev.ai.fallback': 'AI này đang bận, mình thử AI khác nhé...',
+    'minidev.ai.tool.map': 'Đang xem project',
+    'minidev.ai.tool.read': 'Đang đọc các khối của {sprite}',
+    'minidev.ai.tool.find': 'Đang tìm chỗ dùng "{name}"',
+    'minidev.ai.tool.add': 'Đang viết khối cho {sprite}',
+    'minidev.ai.tool.replace': 'Đang sửa khối của {sprite}',
+    'minidev.ai.tool.delete': 'Đang xoá khối của {sprite}',
+    'minidev.ai.tool.sprite': 'Đang vẽ nhân vật mới: {name}',
+    'minidev.ai.tool.costume': 'Đang vẽ trang phục: {name}',
+    'minidev.ai.tool.run': 'Đang chạy thử project',
+    'minidev.ai.tool.notes': 'Đang ghi chú về project',
+    'minidev.ai.tool.failed': 'Chưa đúng lắm, đang sửa...',
+    'minidev.ai.plan': 'Kế hoạch',
+    'minidev.ai.changes.title': 'Thay đổi đã sẵn sàng',
+    'minidev.ai.changes.applied': 'Đã cập nhật project.',
+    'minidev.ai.change.sprite': 'Nhân vật mới: {name}',
+    'minidev.ai.change.removedSprite': 'Đã xoá nhân vật: {name}',
+    'minidev.ai.change.added': '{count} đoạn khối mới cho {sprite}',
+    'minidev.ai.change.changed': 'Sửa {count} đoạn khối của {sprite}',
+    'minidev.ai.change.removed': 'Xoá {count} đoạn khối của {sprite}',
+    'minidev.ai.change.other': 'Trang phục mới hoặc ghi chú',
+    'minidev.ai.accept': 'Dùng thay đổi này',
+    'minidev.ai.reject': 'Không, cảm ơn',
+    'minidev.ai.rejected': 'Được rồi, project giữ nguyên.',
+    'minidev.ai.undo': 'Hoàn tác',
+    'minidev.ai.undone': 'Đã hoàn tác: project quay lại như trước.',
+    'minidev.ai.issues': 'Lưu ý: một vài khối có thể không chạy trên Scratch.',
+    'minidev.ai.newProject': 'Đã mở project mới. Cùng làm gì đó nhé!',
+    'minidev.ai.stopped': 'Đã dừng.',
+    'minidev.ai.error.auth': 'Khóa AI không dùng được. Nhờ bố mẹ hoặc thầy cô kiểm tra Cài đặt AI nhé.',
+    'minidev.ai.error.quota': 'Hôm nay đã dùng hết lượt AI miễn phí. Mai thử lại nhé, hoặc nhờ người lớn chọn AI khác trong Cài đặt.',
+    'minidev.ai.error.rateLimit': 'AI đang rất bận. Thử lại sau một phút nhé.',
+    'minidev.ai.error.network': 'Không kết nối được AI. Máy có đang có Internet không?',
+    'minidev.ai.error.timeout': 'AI trả lời lâu quá. Thử lại nhé.',
+    'minidev.ai.error.blocked': 'Mình không giúp được việc này. Mình thử ý tưởng khác nhé!',
+    'minidev.ai.error.server': 'Dịch vụ AI đang gặp sự cố. Thử lại sau nhé.',
+    'minidev.ai.error.other': 'Có lỗi xảy ra: {message}',
+
+    'minidev.ai.settings.intro': 'Dành cho bố mẹ và thầy cô. MiniDev miễn phí; AI do một công ty bạn chọn cung cấp, dùng khóa (API key) của bạn. Yêu cầu được gửi thẳng từ máy này tới công ty đó.',
+    'minidev.ai.settings.provider': 'Nhà cung cấp AI',
+    'minidev.ai.settings.baseUrl': 'Địa chỉ API (base URL)',
+    'minidev.ai.settings.apiKey': 'Khóa API',
+    'minidev.ai.settings.getKey': 'Lấy khóa',
+    'minidev.ai.settings.keySaved': 'Khóa đã lưu: {key}. Nhập khóa mới để thay.',
+    'minidev.ai.settings.remember': 'Ghi nhớ khóa trên máy này (tắt nếu máy dùng chung)',
+    'minidev.ai.settings.desktopKey': 'Khóa được mã hóa bởi hệ điều hành của máy này.',
+    'minidev.ai.settings.model': 'Model (để trống để dùng mặc định: {models})',
+    'minidev.ai.settings.mode': 'Khi AI thay đổi project',
+    'minidev.ai.settings.modeAsk': 'Hỏi trước (nên dùng)',
+    'minidev.ai.settings.modeAuto': 'Làm luôn',
+    'minidev.ai.settings.help': 'Mức AI giúp đỡ',
+    'minidev.ai.settings.helpFull': 'Cùng làm và giải thích',
+    'minidev.ai.settings.helpHint': 'Chỉ gợi ý: trẻ tự làm',
+    'minidev.ai.settings.age': 'Tuổi của trẻ',
+    'minidev.ai.settings.pin': 'Mã PIN phụ huynh cho phần cài đặt này (không bắt buộc)',
+    'minidev.ai.settings.pinSet': 'Đã đặt PIN. Nhập PIN mới để đổi, hoặc xoá PIN bên dưới.',
+    'minidev.ai.settings.pinClear': 'Xoá PIN',
+    'minidev.ai.settings.pinAsk': 'Nhập mã PIN phụ huynh để mở Cài đặt AI',
+    'minidev.ai.settings.pinWrong': 'Sai mã PIN',
+    'minidev.ai.settings.unlock': 'Mở',
+    'minidev.ai.settings.test': 'Kiểm tra kết nối',
+    'minidev.ai.settings.testOk': 'Hoạt động tốt! Model: {model}',
+    'minidev.ai.settings.save': 'Lưu',
+    'minidev.ai.settings.geminiNote': 'Google cho khóa miễn phí có giới hạn (vài lượt mỗi phút và mỗi ngày). Với gói miễn phí, Google có thể dùng nội dung yêu cầu để cải thiện sản phẩm.',
+    'minidev.ai.settings.keyWarning': 'Không chia sẻ khóa và không dán khóa vào chat.'
+};
 
 const minidevTranslations = {
     en: {
         'tw.guiDefaultTitle': 'Block coding for kids'
     },
-    vi: {
-        'tw.guiDefaultTitle': 'Lập trình kéo thả cho trẻ em'
-    }
+    vi
 };
 
 export default minidevTranslations;

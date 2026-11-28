@@ -2,6 +2,7 @@ import classNames from 'classnames';
 import omit from 'lodash.omit';
 import PropTypes from 'prop-types';
 import React from 'react';
+import MiniDevAssistant from '../minidev-assistant/assistant.jsx';
 import {defineMessages, FormattedMessage, injectIntl, intlShape} from 'react-intl';
 import {connect} from 'react-redux';
 import MediaQuery from 'react-responsive';
@@ -447,6 +448,8 @@ const GUIComponent = props => {
                                 />
                             </Box>
                         </Box>
+                        {/* MiniDev: the AI buddy panel */}
+                        <MiniDevAssistant vm={vm} />
                     </Box>
                 </Box>
                 <DragLayer />

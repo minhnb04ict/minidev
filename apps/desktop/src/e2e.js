@@ -1,0 +1,76 @@
+// End-to-end check of the AI buddy with a real provider (local only, never in CI):
+//   node --env-file=.env node_modules/electron/cli.js apps/desktop   with MINIDEV_E2E_PROMPT set
+// It types the prompt into the panel like a child, waits for the answer, accepts the changes and
+// checks that blocks appeared in the workspace. The key is put in the page's session storage only.
+const fs = require('node:fs');
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Blocks in the scripts area (not the block palette).
+const COUNT_BLOCKS = '[...document.querySelectorAll(".blocklyDraggable")].filter(el => !el.closest(".blocklyFlyout")).length';
+
+/**
+ * @param {Electron.BrowserWindow} win
+ * @param {{prompt: string, apiKey: string, screenshot: string, timeoutMs?: number}} options
+ * @returns {Promise<object>} what was seen
+ */
+const runAssistantE2E = async (win, {prompt, apiKey, screenshot, timeoutMs = 240000}) => {
+    const js = code => win.webContents.executeJavaScript(code);
+    // Wait for the editor and the panel.
+    for (let i = 0; i < 60; i++) {
+        if (await js('!!document.querySelector(\'[data-minidev="assistant"], [data-minidev="assistant-open"]\') && !!document.querySelector(".blocklyWorkspace")')) break;
+        await sleep(500);
+    }
+    // Settings: Gemini, ask before changing; key for this session only. Then reload so the panel reads them.
+    await js(`
+        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: 'gemini', mode: 'ask', helpLevel: 'full', childAge: '8-10', rememberKey: false}));
+        localStorage.setItem('minidev:ai-panel-open', 'true');
+        sessionStorage.setItem('minidev:ai-key:gemini', ${JSON.stringify(apiKey)});
+        true`);
+    win.webContents.reload();
+    await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    for (let i = 0; i < 60; i++) {
+        if (await js('!!document.querySelector(\'[data-minidev="assistant"] textarea:not([disabled])\') && !!document.querySelector(".blocklyWorkspace")')) break;
+        await sleep(500);
+    }
+    const blocksBefore = await js(COUNT_BLOCKS);
+
+    // Type and send, as a child would (React needs the native setter + an input event).
+    await js(`(() => {
+        const box = document.querySelector('[data-minidev="assistant"] textarea');
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(box, ${JSON.stringify(prompt)});
+        box.dispatchEvent(new Event('input', {bubbles: true}));
+        box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        return true;
+    })()`);
+
+    // Wait for the answer: an accept button (ask mode), or an error.
+    const started = Date.now();
+    let state = null;
+    while (Date.now() - started < timeoutMs) {
+        state = await js(`(() => {
+            const panel = document.querySelector('[data-minidev="assistant"]');
+            const buttons = [...panel.querySelectorAll('button')].map(b => b.textContent);
+            return {
+                accept: buttons.findIndex(t => /Dùng thay đổi|Use these/.test(t)),
+                working: !!panel.querySelector('[class*="spinner"]'),
+                text: panel.innerText.slice(-1500)
+            };
+        })()`);
+        if (state.accept >= 0 || (!state.working && Date.now() - started > 5000)) break;
+        await sleep(1000);
+    }
+    const seconds = Math.round((Date.now() - started) / 1000);
+    if (state && state.accept >= 0) {
+        await js(`[...document.querySelectorAll('[data-minidev="assistant"] button')][${state.accept}].click(); true`);
+        await sleep(3000);
+    }
+    const blocksAfter = await js(COUNT_BLOCKS);
+    const pageOverflows = await js('document.documentElement.scrollHeight > window.innerHeight + 1');
+    const image = await win.webContents.capturePage();
+    fs.writeFileSync(screenshot, image.toPNG());
+    return {seconds, accepted: !!(state && state.accept >= 0), blocksBefore, blocksAfter, pageOverflows, panelText: state && state.text};
+};
+
+module.exports = {runAssistantE2E};

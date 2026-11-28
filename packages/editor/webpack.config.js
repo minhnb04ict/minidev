@@ -75,6 +75,11 @@ const base = {
             loader: 'babel-loader',
             include: [
                 path.resolve(__dirname, 'src'),
+                // MiniDev packages (AI assistant), seen either as ../<name> or through node_modules/@minidev
+                path.resolve(__dirname, '..', 'agent'),
+                path.resolve(__dirname, '..', 'ai-providers'),
+                path.resolve(__dirname, '..', 'sb3-dsl'),
+                /node_modules[\\/]@minidev[\\/]/,
                 /node_modules[\\/]scratch-[^\\/]+[\\/]src/,
                 /node_modules[\\/]pify/,
                 /node_modules[\\/]@vernier[\\/]godirect/

@@ -77,8 +77,23 @@ export const DEFAULT_TIMEOUT_MS = 90000;
  * @param {number} [timeoutMs]
  */
 export const requestSignal = (signal, timeoutMs = DEFAULT_TIMEOUT_MS) => {
-    const timeout = AbortSignal.timeout(timeoutMs);
-    return signal ? AbortSignal.any([signal, timeout]) : timeout;
+    if (typeof AbortSignal.timeout === 'function' && typeof AbortSignal.any === 'function') {
+        const timeout = AbortSignal.timeout(timeoutMs);
+        return signal ? AbortSignal.any([signal, timeout]) : timeout;
+    }
+    // Older browsers: the same with a controller.
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+        const error = new Error('request timed out');
+        error.name = 'TimeoutError';
+        controller.abort(error);
+    }, timeoutMs);
+    if (signal) {
+        if (signal.aborted) controller.abort(signal.reason);
+        else signal.addEventListener('abort', () => controller.abort(signal.reason), {once: true});
+    }
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), {once: true});
+    return controller.signal;
 };
 
 /** Wraps fetch so network failures and aborts become AIErrors. */

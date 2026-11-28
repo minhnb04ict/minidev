@@ -1,0 +1,341 @@
+@import "../../css/units.css";
+@import "../../css/colors.css";
+
+/* The panel is the last column of the editor, after the stage and sprite list. */
+.panel {
+    /* The content is absolutely positioned inside, so a long chat never makes the editor taller. */
+    position: relative;
+    flex: 0 0 20rem;
+    width: 20rem;
+    min-width: 0;
+    min-height: 0;
+    margin: $space $space $space 0;
+    border: 1px solid $ui-black-transparent;
+    border-radius: $space;
+    background: $ui-white;
+    color: $text-primary;
+    overflow: hidden;
+    font-size: 0.875rem;
+}
+
+.panel-inner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.collapsed {
+    flex: 0 0 2.75rem;
+    margin: $space $space $space 0;
+    padding: 0.5rem 0;
+    border: 1px solid $ui-black-transparent;
+    border-radius: $space;
+    background: $ui-white;
+    color: $text-primary;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+    font: inherit;
+    font-weight: bold;
+}
+.collapsed img {
+    width: 1.75rem;
+    height: 1.75rem;
+}
+.collapsed span {
+    writing-mode: vertical-rl;
+}
+.collapsed:hover {
+    background: $looks-transparent;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: $looks-secondary;
+    color: white;
+}
+.header h2 {
+    flex: 1;
+    margin: 0;
+    font-size: 1rem;
+}
+.header-logo {
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 0.375rem;
+}
+.icon-button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 1.1rem;
+    cursor: pointer;
+    padding: 0.125rem 0.375rem;
+    border-radius: 0.25rem;
+}
+.icon-button:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.scroll {
+    overflow-y: auto;
+}
+
+.plan {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid $ui-black-transparent;
+    background: $looks-light-transparent;
+}
+.plan ul {
+    list-style: none;
+    margin: 0.25rem 0 0;
+    padding: 0;
+}
+.plan li.done {
+    opacity: 0.6;
+}
+
+.list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.user-bubble,
+.ai-bubble,
+.error-bubble {
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.75rem;
+    max-width: 90%;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+.user-bubble {
+    align-self: flex-end;
+    background: $looks-secondary;
+    color: white;
+}
+.ai-bubble {
+    align-self: flex-start;
+    background: $ui-secondary;
+    white-space: normal;
+}
+.ai-bubble p {
+    margin: 0 0 0.375rem;
+}
+.ai-bubble p:last-child {
+    margin-bottom: 0;
+}
+.ai-bubble ul {
+    margin: 0.25rem 0;
+    padding-left: 1.25rem;
+}
+.error-bubble {
+    align-self: flex-start;
+    background: $error-transparent;
+    border: 1px solid $error-primary;
+}
+.activity {
+    align-self: flex-start;
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+.activity::before {
+    content: "• ";
+}
+.notice {
+    align-self: center;
+    text-align: center;
+    font-size: 0.8rem;
+    opacity: 0.85;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    align-items: center;
+}
+
+.working {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8rem;
+}
+.spinner {
+    width: 0.875rem;
+    height: 0.875rem;
+    border: 2px solid $looks-secondary;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+
+.pending,
+.changes-done {
+    border: 2px solid $looks-secondary;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: $looks-light-transparent;
+}
+.pending {
+    margin: 0 0.75rem 0.5rem;
+}
+.pending ul,
+.changes-done ul {
+    margin: 0.25rem 0;
+    padding-left: 1.25rem;
+}
+.changes-done {
+    align-self: stretch;
+    border-width: 1px;
+}
+
+.composer {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+    padding: 0.5rem 0.75rem 0.75rem;
+    border-top: 1px solid $ui-black-transparent;
+}
+.input {
+    width: 100%;
+    resize: none;
+    padding: 0.5rem;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 0.5rem;
+    font: inherit;
+    background: $ui-white;
+    color: $text-primary;
+}
+.input:focus {
+    outline: none;
+    border-color: $looks-secondary;
+    box-shadow: 0 0 0 2px $looks-transparent;
+}
+
+.primary-button,
+.secondary-button {
+    padding: 0.5rem 0.875rem;
+    border-radius: 0.5rem;
+    font: inherit;
+    font-weight: bold;
+    cursor: pointer;
+}
+.primary-button {
+    border: none;
+    background: $looks-secondary;
+    color: white;
+}
+.secondary-button {
+    border: 1px solid $looks-secondary;
+    background: transparent;
+    color: $looks-secondary;
+}
+.primary-button:disabled,
+.secondary-button:disabled {
+    opacity: 0.5;
+    cursor: default;
+}
+.composer .primary-button,
+.composer .secondary-button {
+    align-self: flex-end;
+}
+.link-button {
+    align-self: flex-start;
+    border: none;
+    background: none;
+    padding: 0;
+    margin-left: 0.25rem;
+    color: $looks-secondary;
+    font: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+}
+.buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+}
+
+/* Settings */
+.settings {
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.settings-intro {
+    margin: 0;
+    font-size: 0.8rem;
+    opacity: 0.85;
+}
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+.field > span {
+    font-weight: bold;
+}
+.field input,
+.field select {
+    padding: 0.375rem 0.5rem;
+    border: 1px solid $ui-black-transparent;
+    border-radius: 0.375rem;
+    font: inherit;
+    background: $ui-white;
+    color: $text-primary;
+}
+.field small {
+    font-size: 0.75rem;
+    opacity: 0.85;
+}
+.check {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    font-size: 0.8rem;
+}
+.link {
+    margin-left: 0.5rem;
+    font-weight: normal;
+    color: $looks-secondary;
+}
+.note {
+    margin: 0;
+    font-size: 0.75rem;
+    opacity: 0.85;
+}
+.warning {
+    color: $error-primary;
+}
+.ok {
+    color: #0b8a3c;
+    margin: 0;
+}
+.error {
+    color: $error-primary;
+    margin: 0;
+}

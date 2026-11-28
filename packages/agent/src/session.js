@@ -40,6 +40,7 @@ export class AgentSession {
      * @param {'ask'|'auto'} [options.mode] ask: changes wait for accept(); auto: applied at once
      * @param {'full'|'hint'} [options.helpLevel] hint: read-only tools, the child builds it
      * @param {string} [options.language] 'vi' or 'en'
+     * @param {string} [options.childAge] for example '8-10'; the assistant adapts its words
      * @param {number} [options.maxSteps] model calls per turn
      * @param {number} [options.contextBudget] tokens before old turns are shrunk/summarized
      * @param {'low'|'medium'|'high'} [options.reasoning]
@@ -54,6 +55,7 @@ export class AgentSession {
         this.mode = options.mode || 'ask';
         this.helpLevel = options.helpLevel || 'full';
         this.language = options.language || 'vi';
+        this.childAge = options.childAge || '8-12';
         this.maxSteps = options.maxSteps || 15;
         this.contextBudget = options.contextBudget || 60000;
         this.reasoning = options.reasoning;
@@ -73,7 +75,7 @@ export class AgentSession {
     }
 
     systemPrompt () {
-        return buildSystemPrompt({language: this.language, helpLevel: this.helpLevel, canRun: !!this.run});
+        return buildSystemPrompt({language: this.language, helpLevel: this.helpLevel, canRun: !!this.run, childAge: this.childAge});
     }
 
     tools () {

@@ -68,11 +68,12 @@ const takeSnapshot = runtime => {
 /**
  * Without a renderer (Node), touching, edge bouncing and stage fencing do not work; the report says so.
  * In the editor, pass setupVM that attaches a renderer to get the same results as on screen.
- * @param {{VirtualMachine: Function, Storage?: Function, setupVM?: (vm: object) => void}} deps
+ * @param {{VirtualMachine: Function, Storage?: Function, setupVM?: (vm: object) => void,
+ *   teardownVM?: (vm: object) => void}} deps teardownVM: free what setupVM made (for example a WebGL context).
  * @returns {(state: {json: object, assets: object}, options?: {seconds?: number,
  *   actions?: Array<{at?: number, key?: string, hold?: number, click?: string}>}) => Promise<object>}
  */
-export const createVmRunner = ({VirtualMachine, Storage, setupVM}) => async (state, options = {}) => {
+export const createVmRunner = ({VirtualMachine, Storage, setupVM, teardownVM}) => async (state, options = {}) => {
     const seconds = Math.min(MAX_RUN_SECONDS, Math.max(0.5, Number(options.seconds) || 3));
     const actions = Array.isArray(options.actions) ? options.actions.slice(0, 20) : [];
     const vm = new VirtualMachine();
@@ -143,6 +144,11 @@ export const createVmRunner = ({VirtualMachine, Storage, setupVM}) => async (sta
         vm.stopAll();
         if (vm.quit) vm.quit();
         else vm.stop();
+        if (teardownVM) {
+            try {
+                teardownVM(vm);
+            } catch (e) { /* cleanup must not hide the result */ }
+        }
     }
 
     return {
