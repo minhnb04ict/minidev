@@ -55,6 +55,8 @@ export const errorFromResponse = async (response, provider, apiKey) => {
     message = redact(String(message).slice(0, 500), apiKey);
     const status = response.status;
     const details = {status, provider, retryAfter: parseRetryAfter(response.headers, body)};
+    // Some providers (Agnes) answer 403 when the account has no balance; that is a quota problem, not a wrong key.
+    if (status === 403 && /quota|insufficient|balance|credit/i.test(message)) return new AIError('quota', message, details);
     if (status === 401 || status === 403) return new AIError('auth', message, details);
     if (status === 404) return new AIError('not_found', message, details);
     if (status === 429) {

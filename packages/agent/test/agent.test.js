@@ -261,3 +261,19 @@ test('tool list for the provider has no run functions and respects options', () 
     assert.ok(all.every(t => !('run' in t)));
     assert.ok(!toolDefinitions({canRun: false}).some(t => t.name === 'run_project'));
 });
+
+test('plan items in other shapes still show text (never "undefined")', async () => {
+    const {normalizePlan} = await import('../src/tools.js');
+    assert.deepEqual(normalizePlan(['Vẽ táo', {step: 'Cho táo rơi', status: 'completed'}, {title: 'Tính điểm', done: true}, {}, null]), [
+        {text: 'Vẽ táo', done: false},
+        {text: 'Cho táo rơi', done: true},
+        {text: 'Tính điểm', done: true}
+    ]);
+});
+
+test('every request reminds the model of the answer language', async () => {
+    const provider = scriptedProvider([{text: 'Chào bạn'}]);
+    const session = new AgentSession({provider, models: ['m1'], host: memoryHost(), language: 'vi'});
+    await session.send('hello');
+    assert.match(provider.requests[0].messages[0].content, /\(Answer the child in Vietnamese\.\)$/);
+});

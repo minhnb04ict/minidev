@@ -295,3 +295,9 @@ test('when every model is out of daily quota, the error says "quota" (not a vagu
     // The next request does not even call the provider, and still explains why.
     await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'quota' && /quota/.test(e.message));
 });
+
+test('a 403 "insufficient quota" (Agnes with no balance) is a quota error, not a wrong key', async () => {
+    const fetch = fakeFetch({status: 403, body: {error: {message: 'Insufficient user quota, remaining: $0.000000'}}});
+    const provider = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch});
+    await assert.rejects(provider.chat({model: 'agnes-3.0-pro', messages: []}), e => e.code === 'quota');
+});

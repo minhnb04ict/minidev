@@ -43,10 +43,12 @@ export const PRESETS = [
         keyUrl: 'https://www.agnes-ai.com/',
         needsKey: true,
         free: false,
-        models: {agent: ['agnes-3.0-pro'], helper: ['agnes-3.0-flash']},
+        // Pro models need a paid balance; Flash takes over when there is none (seen 2026-11-28:
+        // agnes-3.0-pro "Insufficient user quota", agnes-3.0-flash free trial, tool calls work, ~1 s).
+        models: {agent: ['agnes-3.0-pro', 'agnes-3.0-flash'], helper: ['agnes-3.0-flash']},
         capabilities: {tools: true, vision: true},
-        status: 'untested',
-        notes: 'Tool calling is listed in the docs without details; check before recommending.'
+        status: 'tested',
+        notes: 'Tool calling works on agnes-3.0-flash (tested). Pro models need a balance.'
     },
     {
         id: 'openai',

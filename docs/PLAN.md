@@ -307,3 +307,10 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Bộ 20 yêu cầu mẫu để chấm chất lượng từng model (Flash-Lite yếu hơn rõ rệt).
 - Xem trước khối dạng "mờ" trước khi chấp nhận (hiện là danh sách thay đổi); nhập bằng giọng nói; lưu lịch sử chat theo project; đặt tên khối bằng ngôn ngữ của trẻ trong câu trả lời.
 - ESLint của editor còn báo lỗi định dạng (độ dài dòng, JSDoc) ở các file MiniDev mới.
+
+**2026-11-28: thử Agnes AI (khóa trong `.env`)**
+- Khóa xem được 13 model. `agnes-3.0-pro`, `agnes-2.5-pro-theta`: "Insufficient user quota" (cần số dư). `agnes-3.0-flash`, `agnes-2.5-flash`: chạy, **gọi công cụ đúng** (vòng 2 lượt ~1,2 giây với 3.0 Flash).
+- Preset Agnes: `agnes-3.0-pro` → `agnes-3.0-flash` (tự chuyển khi hết số dư); trạng thái "đã kiểm thử". Lỗi 403 "insufficient quota" giờ được hiểu là hết hạn mức, không phải sai khóa.
+- Agent đầy đủ (2 lượt, có sửa tay ở giữa): **đạt**. Agnes Flash viết sai khối nhiều hơn Gemini nhưng tự sửa nhờ thông báo lỗi của DSL; cần 5–9 lần gọi/lượt (~80–90 giây), ~82 nghìn token đầu vào cho 2 lượt. Lượt đầu trả lời bằng tiếng Anh → đã thêm lời nhắc ngôn ngữ vào mỗi yêu cầu.
+- Trong app desktop: **đạt**, ~9 giây, không bị CORS chặn, trả lời tiếng Việt. Còn lỗi nhỏ về chất lượng: xoay 180° mà không đặt kiểu xoay trái-phải (robot lộn ngược).
+- Sửa thêm: kế hoạch hiện "undefined" khi model gửi sai định dạng (giờ nhận cả chuỗi và các tên trường khác).

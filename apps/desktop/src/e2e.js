@@ -14,7 +14,7 @@ const COUNT_BLOCKS = '[...document.querySelectorAll(".blocklyDraggable")].filter
  * @param {{prompt: string, apiKey: string, screenshot: string, timeoutMs?: number}} options
  * @returns {Promise<object>} what was seen
  */
-const runAssistantE2E = async (win, {prompt, apiKey, screenshot, timeoutMs = 240000}) => {
+const runAssistantE2E = async (win, {prompt, provider = 'gemini', apiKey, screenshot, timeoutMs = 300000}) => {
     const js = code => win.webContents.executeJavaScript(code);
     // Wait for the editor and the panel.
     for (let i = 0; i < 60; i++) {
@@ -23,9 +23,9 @@ const runAssistantE2E = async (win, {prompt, apiKey, screenshot, timeoutMs = 240
     }
     // Settings: Gemini, ask before changing; key for this session only. Then reload so the panel reads them.
     await js(`
-        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: 'gemini', mode: 'ask', helpLevel: 'full', childAge: '8-10', rememberKey: false}));
+        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: ${JSON.stringify(provider)}, mode: 'ask', helpLevel: 'full', childAge: '8-10', rememberKey: false}));
         localStorage.setItem('minidev:ai-panel-open', 'true');
-        sessionStorage.setItem('minidev:ai-key:gemini', ${JSON.stringify(apiKey)});
+        sessionStorage.setItem('minidev:ai-key:' + ${JSON.stringify(provider)}, ${JSON.stringify(apiKey)});
         true`);
     win.webContents.reload();
     await new Promise(resolve => win.webContents.once('did-finish-load', resolve));

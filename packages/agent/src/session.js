@@ -123,7 +123,7 @@ export class AgentSession {
         const turnStart = this.messages.length;
         this.messages.push({
             role: 'user',
-            content: buildTurnMessage(current, childDiff, readNotes(current), request),
+            content: buildTurnMessage(current, childDiff, readNotes(current), request, this.language),
             meta: {turn: true, request}
         });
         await this.compact(signal);

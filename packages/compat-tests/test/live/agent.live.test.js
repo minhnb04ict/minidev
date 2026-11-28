@@ -8,9 +8,15 @@ import {AgentSession, createVmRunner, toSb3} from '@minidev/agent';
 import {readScripts, writeScripts, validateProject} from '@minidev/sb3-dsl';
 import {VanillaVM, VanillaStorage, robotProjectState, parseSb3} from '../helpers.js';
 
-const apiKey = process.env.GEMINI_API_KEY;
-const skip = apiKey ? false : 'GEMINI_API_KEY is not set';
-const preset = getPreset('gemini');
+// Provider under test: MINIDEV_LIVE_PROVIDER=gemini (default) or agnes.
+const providerId = process.env.MINIDEV_LIVE_PROVIDER || 'gemini';
+const KEYS = {
+    gemini: process.env.GEMINI_API_KEY,
+    agnes: process.env.AGNES_API_KEY || process.env.Agnes_API_KEY
+};
+const apiKey = KEYS[providerId];
+const skip = apiKey ? false : `no API key for ${providerId}`;
+const preset = getPreset(providerId);
 const log = (...args) => console.log('   ', ...args);
 
 const memoryHost = state => {
@@ -35,10 +41,10 @@ const describeEvent = e => {
     return null;
 };
 
-test('agent live: two turns of building a game, with a hand edit in between', {skip, timeout: 600000}, async () => {
+test(`agent live (${providerId}): two turns of building a game, with a hand edit in between`, {skip, timeout: 600000}, async () => {
     const host = memoryHost(robotProjectState());
     const session = new AgentSession({
-        provider: createProvider({preset: 'gemini', apiKey}),
+        provider: createProvider({preset: providerId, apiKey}),
         models: preset.models.agent,
         helperModels: preset.models.helper,
         reasoning: preset.reasoning,

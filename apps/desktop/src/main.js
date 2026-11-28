@@ -99,7 +99,10 @@ const createWindow = () => {
             try {
                 const result = await runAssistantE2E(win, {
                     prompt: process.env.MINIDEV_E2E_PROMPT,
-                    apiKey: process.env.GEMINI_API_KEY || '',
+                    provider: process.env.MINIDEV_E2E_PROVIDER || 'gemini',
+                    apiKey: (process.env.MINIDEV_E2E_PROVIDER === 'agnes' ?
+                        (process.env.AGNES_API_KEY || process.env.Agnes_API_KEY) :
+                        process.env.GEMINI_API_KEY) || '',
                     screenshot: process.env.MINIDEV_E2E_SCREENSHOT || 'minidev-e2e.png'
                 });
                 // eslint-disable-next-line no-console

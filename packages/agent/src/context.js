@@ -24,18 +24,24 @@ export const describeChanges = diff => {
     return lines.join('\n\n');
 };
 
+const LANGUAGE_NAMES = {vi: 'Vietnamese', en: 'English'};
+
 /**
  * @param {{json: object}} state the project now
  * @param {object|null} diff what the child changed since the last turn
  * @param {string} notes
  * @param {string} request what the child typed
+ * @param {string} [language] 'vi' or 'en': a reminder of the answer language is added
+ * @returns {string}
  */
-export const buildTurnMessage = (state, diff, notes, request) => {
+export const buildTurnMessage = (state, diff, notes, request, language) => {
     const parts = [`<project>\n${projectMap(state.json)}\n</project>`];
     const changes = describeChanges(diff);
     if (changes) parts.push(`<child_changes>\nThe child changed these by hand since your last turn:\n${changes}\n</child_changes>`);
     if (notes) parts.push(`<notes>\n${notes}\n</notes>`);
     parts.push(request);
+    // Some models drift to English after reading English tool results; remind them every turn.
+    if (language && LANGUAGE_NAMES[language]) parts.push(`(Answer the child in ${LANGUAGE_NAMES[language]}.)`);
     return parts.join('\n\n');
 };
 

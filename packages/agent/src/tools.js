@@ -142,7 +142,7 @@ export const TOOLS = [
             }
         }),
         run: ({items}, ctx) => {
-            ctx.emit({type: 'plan', items: (items || []).map(i => ({text: String(i.text), done: !!i.done}))});
+            ctx.emit({type: 'plan', items: normalizePlan(items)});
             return {ok: true};
         }
     },
@@ -167,6 +167,22 @@ export const TOOLS = [
         }
     }
 ];
+
+/**
+ * Models do not always follow the schema: accept plain strings and other common field names
+ * ("step", "title", "task", "status": "done") so the child never sees "undefined".
+ * @param {Array} items
+ * @returns {Array<{text: string, done: boolean}>}
+ */
+export const normalizePlan = items => (Array.isArray(items) ? items : [])
+    .map(i => {
+        if (typeof i === 'string') return {text: i, done: false};
+        if (!i || typeof i !== 'object') return null;
+        const text = i.text || i.step || i.title || i.task || i.description || i.name || '';
+        const done = i.done === true || /^(done|completed?|finished)$/i.test(String(i.status || ''));
+        return text ? {text: String(text), done} : null;
+    })
+    .filter(Boolean);
 
 const summarizeCreated = created => ({
     variables: (created.variables || []).map(v => v.name),
