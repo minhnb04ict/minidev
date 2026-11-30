@@ -364,3 +364,8 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - `checkProject`: tin nhắn gửi mà không ai nhận / nhận mà không ai gửi, biến dùng mà không bao giờ đặt giá trị, khối tự tạo không dùng, lời gọi khối không còn. Devi nhận các cảnh báo MỚI sau mỗi lần viết code và được dặn sửa lỗi thật.
 - Lỗi AI hay gặp nhất (thử thật với Agnes): quên ngoặc quanh số trong phép tính `(0 - (độ cao))`. Parser nay chấp nhận số trần khi dòng không khớp nguyên văn (`days since 2000` vẫn đúng), và gợi ý "đặt cả biểu thức trong ngoặc" khi thiếu ngoặc ngoài.
 - Sửa lỗi: chạy thử (run_project) trong editor không nạp được trang phục PNG (TeRa mới) → máy ảo chạy thử nay gắn BitmapAdapter như sân khấu thật.
+
+**2026-11-30 (4): đối chiếu với scratch-blocks chính thức, thêm 9 khối ẩn chạy được**
+- scratch-blocks (bản TypeScript, 28/11/2026) định nghĩa 171 khối. Câu chữ DSL khớp 112/112 khối có câu chữ chính thức (5 khác biệt chỉ là biểu tượng ↻ ↺ cờ %).
+- 43 khối "thiếu": 23 đã có sẵn (menu, khối bóng, số/chữ/màu, khối tự tạo, tham số, biến); 9 khối Scratch 2 không làm gì trong Scratch 3 (scroll, stretch, hide all sprites, user id, align scene...) — **không thêm** vì AI dùng sẽ gây lỗi ngầm; 2 khối VM không chạy được (`data_listindexall/random`) — không thêm.
+- **Thêm 9 khối** chạy thật trong scratch-vm chính thức nhưng bị Scratch ẩn khỏi hộp khối: `while`, `for each`, `all at once`, `counter` / `increment counter` / `clear counter`, `when this sprite touches`, `loud?`, `online?`. Danh mục: 137 khối. Bảng tra cho AI xếp chúng vào mục "Extra blocks" và dặn ưu tiên khối thường. Hộp khối MiniDev cũng hiện chúng để bé tìm được khối Devi dùng. Compat test chạy chúng trên scratch-vm gốc.

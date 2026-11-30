@@ -44,8 +44,13 @@ const showBlock = block => {
 /** @returns {string} Markdown-ish reference grouped by category. */
 export const blockReference = () => {
     const groups = new Map();
+    const hidden = [];
     for (const block of BLOCKS) {
         if (block.internal) continue;
+        if (block.hidden) {
+            hidden.push(showBlock(block));
+            continue;
+        }
         const category = block.opcode.split('_')[0];
         if (!groups.has(category)) groups.set(category, []);
         groups.get(category).push(showBlock(block));
@@ -57,6 +62,9 @@ export const blockReference = () => {
         if (category === 'control') out.push('if <> then\n  ...\nelse\n  ...\nend');
         out.push('');
     }
+    out.push('## Extra blocks (they work in Scratch 3, but Scratch hides them from its palette: prefer the blocks above)');
+    out.push(...hidden);
+    out.push('');
     out.push('## My Blocks (custom blocks of one sprite)');
     out.push('define jump (height) <fast>          // (name) = number/text input, <name> = true/false input');
     out.push('  change y by (height)               // inside the definition, (height) and <fast> are its inputs');

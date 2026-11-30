@@ -365,6 +365,11 @@ const events = function (isInitialSetup, isStage, targetId, colors) {
             <block type="event_whenstageclicked"/>
         ` : `
             <block type="event_whenthisspriteclicked"/>
+            <block type="event_whentouchingobject">
+                <value name="TOUCHINGOBJECTMENU">
+                    <shadow type="event_touchingobjectmenu"/>
+                </value>
+            </block>
         `}
         <block type="event_whenbackdropswitchesto">
         </block>
@@ -424,6 +429,18 @@ const control = function (isInitialSetup, isStage, targetId, colors) {
         <block id="wait_until" type="control_wait_until"/>
         <block id="repeat_until" type="control_repeat_until"/>
         <block id="while" type="control_while"/>
+        <block id="for_each" type="control_for_each">
+            <value name="VALUE">
+                <shadow type="math_whole_number">
+                    <field name="NUM">10</field>
+                </shadow>
+            </value>
+        </block>
+        <block id="all_at_once" type="control_all_at_once"/>
+        ${blockSeparator}
+        <block id="counter" type="control_get_counter"/>
+        <block type="control_incr_counter"/>
+        <block type="control_clear_counter"/>
         ${blockSeparator}
         <block type="control_stop"/>
         ${blockSeparator}
@@ -508,6 +525,7 @@ const sensing = function (isInitialSetup, isStage, targetId, colors) {
         `}
         ${blockSeparator}
         <block id="loudness" type="sensing_loudness"/>
+        <block id="loud" type="sensing_loud"/>
         ${blockSeparator}
         <block id="timer" type="sensing_timer"/>
         <block type="sensing_resettimer"/>

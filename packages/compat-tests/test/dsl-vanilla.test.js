@@ -156,3 +156,26 @@ say (điểm)`);
     assert.equal(blocks.filter(b => b.opcode === 'procedures_definition').length, 2);
     assert.ok(blocks.filter(b => b.opcode === 'procedures_call').every(b => ['bước %s %b', 'cộng điểm %s'].includes(b.mutation.proccode)));
 });
+
+test('blocks Scratch hides from its palette (while, for each, counter, all at once) run in vanilla Scratch', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', `when flag clicked
+set [tổng v] to (0)
+clear counter
+for each [i v] in (4)
+  change [tổng v] by (i)
+  increment counter
+end
+while <(x position) < (30)>
+  change x by (10)
+end
+all at once
+  increment counter
+end
+say (counter)`);
+    assert.deepEqual(result.errors, []);
+    const vm = await runInVanilla(base, result.project);
+    assert.equal(Number(getStageVariable(vm, 'tổng').value), 10, '1 + 2 + 3 + 4');
+    assert.equal(getSprite(vm, 'Mèo').x, 30);
+    assert.equal(String(getSprite(vm, 'Mèo').getCustomState('Scratch.looks').text), '5');
+});

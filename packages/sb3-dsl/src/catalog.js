@@ -192,6 +192,11 @@ export const BLOCKS = [
     B('event_whengreaterthan', 'hat', 'when %WHENGREATERTHANMENU > %VALUE', {
         WHENGREATERTHANMENU: field(['LOUDNESS', 'TIMER']), VALUE: num(10)
     }),
+    B('event_whentouchingobject', 'hat', 'when this sprite touches %TOUCHINGOBJECTMENU', {
+        TOUCHINGOBJECTMENU: menu('event_touchingobjectmenu', 'TOUCHINGOBJECTMENU', {
+            refs: ['sprites'], special: ['_mouse_', '_edge_'], def: '_mouse_'
+        })
+    }, {hidden: true}),
     B('event_whenbroadcastreceived', 'hat', 'when I receive %BROADCAST_OPTION', {BROADCAST_OPTION: broadcastField()}),
     B('event_broadcast', 'stack', 'broadcast %BROADCAST_INPUT', {BROADCAST_INPUT: broadcastInput()}),
     B('event_broadcastandwait', 'stack', 'broadcast %BROADCAST_INPUT and wait', {BROADCAST_INPUT: broadcastInput()}),
@@ -215,6 +220,15 @@ export const BLOCKS = [
         CLONE_OPTION: menu('control_create_clone_of_menu', 'CLONE_OPTION', {refs: ['sprites'], special: ['_myself_'], def: '_myself_'})
     }),
     B('control_delete_this_clone', 'cap', 'delete this clone'),
+    // Blocks that work in Scratch 3 but are hidden from its palette (hidden: true). They run in the official
+    // VM and open in the official editor. Scratch 2 leftovers that do nothing in Scratch 3 (scroll, stretch,
+    // hide all sprites, user id...) are left out on purpose: a script using them would silently do nothing.
+    B('control_while', 'c', 'while %CONDITION', {CONDITION: bool(), SUBSTACK: substack()}, {hidden: true}),
+    B('control_for_each', 'c', 'for each %VARIABLE in %VALUE', {VARIABLE: variableField(), VALUE: whole(10), SUBSTACK: substack()}, {hidden: true}),
+    B('control_all_at_once', 'c', 'all at once', {SUBSTACK: substack()}, {hidden: true}),
+    B('control_get_counter', 'reporter', 'counter', {}, {hidden: true}),
+    B('control_incr_counter', 'stack', 'increment counter', {}, {hidden: true}),
+    B('control_clear_counter', 'stack', 'clear counter', {}, {hidden: true}),
 
     // ---------------- Sensing ----------------
     B('sensing_touchingobject', 'boolean', 'touching %TOUCHINGOBJECTMENU ?', {
@@ -237,6 +251,8 @@ export const BLOCKS = [
     B('sensing_mousey', 'reporter', 'mouse y'),
     B('sensing_setdragmode', 'stack', 'set drag mode %DRAG_MODE', {DRAG_MODE: field(['draggable', 'not draggable'])}),
     B('sensing_loudness', 'reporter', 'loudness'),
+    B('sensing_loud', 'boolean', 'loud ?', {}, {hidden: true}),
+    B('sensing_online', 'boolean', 'online ?', {}, {hidden: true}),
     B('sensing_timer', 'reporter', 'timer'),
     B('sensing_resettimer', 'stack', 'reset timer'),
     B('sensing_of', 'reporter', '%PROPERTY of %OBJECT', {

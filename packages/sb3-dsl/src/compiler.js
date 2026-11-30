@@ -22,7 +22,7 @@ const SPRITE_ONLY = new Set([
     'looks_sayforsecs', 'looks_say', 'looks_thinkforsecs', 'looks_think', 'looks_switchcostumeto',
     'looks_nextcostume', 'looks_changesizeby', 'looks_setsizeto', 'looks_show', 'looks_hide',
     'looks_gotofrontback', 'looks_goforwardbackwardlayers', 'looks_costumenumbername', 'looks_size',
-    'control_start_as_clone', 'control_delete_this_clone', 'event_whenthisspriteclicked',
+    'control_start_as_clone', 'control_delete_this_clone', 'event_whenthisspriteclicked', 'event_whentouchingobject',
     'sensing_touchingobject', 'sensing_touchingcolor', 'sensing_coloristouchingcolor',
     'sensing_distanceto', 'sensing_setdragmode', 'pen_stamp', 'pen_penDown', 'pen_penUp',
     'pen_setPenColorToColor', 'pen_changePenColorParamBy', 'pen_setPenColorParamTo',
