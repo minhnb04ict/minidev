@@ -6,12 +6,16 @@
  * - a rate-limited model (429) is skipped until its retry time; when every model is limited, we wait
  *   (and say so through onWait) instead of failing, up to maxWaitMs;
  * - free tiers allow few requests per minute ("limit: 5"); that limit is learned from the error and
- *   later requests are spaced out so the limit is not hit again.
+ *   later requests are spaced out so the limit is not hit again;
+ * - a classroom shares the servers: requests are paced (pacing.js) and every wait after "busy" or
+ *   "too many requests" is random and grows each time, so 35-50 computers spread out instead of
+ *   retrying together. A busy server is a passing state: the model rests 20 s - 3 min, not 10 min.
  *
  * Use the returned `model` for the rest of a conversation: thought signatures and similar provider
  * data belong to the model that produced them.
  */
 import {AIError} from './errors.js';
+import {backoffDelay, pacerFor, resetPacers, spreadOut} from './pacing.js';
 
 export const COOLDOWN_MS = 10 * 60 * 1000;
 const MINUTE = 60 * 1000;
@@ -22,11 +26,15 @@ const cooldowns = new Map();
 const learnedLimits = new Map();
 /** model -> timestamps of recent requests */
 const recent = new Map();
+/** model -> busy / rate-limit answers in a row (makes the next wait longer) */
+const strikes = new Map();
 
 export const resetCooldowns = () => {
     cooldowns.clear();
     learnedLimits.clear();
     recent.clear();
+    strikes.clear();
+    resetPacers();
 };
 
 const sleep = (ms, signal) => new Promise((resolve, reject) => {
@@ -67,18 +75,22 @@ const parsePerMinuteLimit = message => {
  * @param {{maxWaitMs?: number, cooldownMs?: number, now?: () => number, sleep?: Function,
  *   onFallback?: (fromModel: string, error: AIError, toModel: string) => void,
  *   onWait?: (seconds: number, reason: string) => void,
- *   onRetry?: Function, retriesPerModel?: number}} [options]
+ *   onRetry?: Function, retriesPerModel?: number, random?: () => number, pacing?: boolean|object}} [options]
+ *   pacing: false turns pacing off (tests); an object is used as the pacer
  * @returns {Promise<import('./types.js').ChatResponse & {model: string}>}
  */
 export const chatWithFallback = async (provider, request, models, options = {}) => {
     const {
         onFallback, onWait, onRetry,
-        maxWaitMs = 75000,
+        maxWaitMs = 150000,
         cooldownMs = COOLDOWN_MS,
         now = Date.now,
         sleep: sleepImpl = sleep,
-        retriesPerModel = 1
+        random = Math.random,
+        retriesPerModel = 1,
+        pacing = true
     } = options;
+    const pacer = pacing === false ? null : (typeof pacing === 'object' ? pacing : pacerFor(provider));
     const list = models.filter(Boolean);
     if (!list.length) throw new AIError('bad_request', 'no model chosen for this provider');
 
@@ -99,34 +111,54 @@ export const chatWithFallback = async (provider, request, models, options = {}) 
         const model = list[index];
         if (lastError && lastModel !== model && onFallback) onFallback(lastModel, lastError, model);
         lastModel = model;
+        if (pacer) await pacer.acquire({now, sleep: sleepImpl, random, signal: request.signal});
         recent.set(model, [...(recent.get(model) || []), now()]);
         try {
             const response = await provider.chat({...request, model});
             cooldowns.delete(model);
+            strikes.delete(model);
+            if (pacer) pacer.ok();
             return {...response, model};
         } catch (e) {
             if (!(e instanceof AIError)) throw e;
+            const busy = ['rate_limit', 'server', 'timeout', 'network'].includes(e.code);
+            const strike = busy ? (strikes.get(model) || 0) + 1 : 0;
+            if (busy) {
+                strikes.set(model, strike);
+                if (pacer) pacer.busy();
+            }
             // Say which model failed, so the settings screen can show it.
             e.model = model;
             lastError = e;
             if (e.code === 'rate_limit') {
                 const limit = parsePerMinuteLimit(e.message);
                 if (limit) learnedLimits.set(model, limit);
-                cooldowns.set(model, {until: now() + (e.retryAfter ? e.retryAfter * 1000 : MINUTE), reason: e.code});
+                // The server's own retry time, plus a random extra; without one, a random wait that grows.
+                const rest = e.retryAfter ?
+                    spreadOut(e.retryAfter * 1000, random) :
+                    backoffDelay(strike - 1, {baseMs: 15000, capMs: 120000, random});
+                cooldowns.set(model, {until: now() + rest, reason: e.code});
             } else if (e.code === 'server' && (serverRetries.get(model) || 0) < retriesPerModel) {
-                // One quick retry on the same model for a passing server hiccup.
+                // A passing hiccup or a crowded server: retry the same model after a short random wait.
                 serverRetries.set(model, (serverRetries.get(model) || 0) + 1);
-                if (onRetry) onRetry(e, serverRetries.get(model), 1000);
-                await sleepImpl(1000, request.signal);
+                const delay = e.retryAfter ? spreadOut(e.retryAfter * 1000, random) : backoffDelay(strike - 1, {baseMs: 2000, capMs: 30000, random});
+                if (onRetry) onRetry(e, serverRetries.get(model), delay);
+                if (onWait && delay >= 3000) onWait(Math.ceil(delay / 1000), e.code);
+                await sleepImpl(delay, request.signal);
             } else if (e.code === 'quota') {
                 // Free tiers count requests per day and per model: another model may still have some left.
                 const until = now() + (e.retryAfter ? e.retryAfter * 1000 : 24 * 60 * MINUTE);
                 cooldowns.set(model, {until, reason: e.code});
-            } else if (['server', 'timeout', 'not_found', 'network'].includes(e.code)) {
+            } else if (busy) {
+                // Busy, slow or unreachable: rest a random 20 s - 3 min (longer each time in a row).
+                cooldowns.set(model, {until: now() + backoffDelay(strike - 1, {baseMs: 40000, capMs: 180000, random}), reason: e.code});
+            } else if (e.code === 'not_found') {
                 cooldowns.set(model, {until: now() + cooldownMs, reason: e.code});
             } else {
                 throw e; // auth, bad_request, blocked, aborted: another model will not help
             }
+        } finally {
+            if (pacer) pacer.release();
         }
     }
     if (lastError) throw lastError;

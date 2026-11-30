@@ -41,7 +41,7 @@ test('preview: the new script sits beside the one it replaces; old marked; label
         }
         return {text: 'xong', toolCalls: [], finishReason: 'stop', usage: {inputTokens: 1, outputTokens: 1}};
     }};
-    const session = new AgentSession({provider, models: ['m'], host: h, mode: 'ask'});
+    const session = new AgentSession({pacing: false, provider, models: ['m'], host: h, mode: 'ask'});
     await session.send('đổi');
     const preview = buildPreview({
         before: session.pendingBefore, draft: session.pendingDraft, scriptLog: session.pendingScriptLog,

@@ -43,6 +43,7 @@ export class AgentSession {
      * @param {'full'|'hint'} [options.helpLevel] hint: read-only tools, the child builds it
      * @param {string} [options.language] 'vi' or 'en'
      * @param {string} [options.childAge] for example '8-10'; the assistant adapts its words
+     * @param {boolean} [options.pacing] false turns off the classroom request pacing (tests with fake providers)
      * @param {number} [options.maxSteps] model calls per turn
      * @param {number} [options.contextBudget] tokens before old turns are shrunk/summarized
      * @param {'low'|'medium'|'high'} [options.reasoning]
@@ -59,6 +60,7 @@ export class AgentSession {
         this.helpLevel = options.helpLevel || 'full';
         this.language = options.language || 'vi';
         this.childAge = options.childAge || '8-12';
+        this.pacing = options.pacing !== false;
         this.maxSteps = options.maxSteps || 15;
         this.contextBudget = options.contextBudget || 60000;
         this.reasoning = options.reasoning;
@@ -100,7 +102,7 @@ export class AgentSession {
                 messages: [{role: 'user', content: transcript(old)}],
                 signal,
                 timeoutMs: 30000
-            }, this.helperModels);
+            }, this.helperModels, {pacing: this.pacing});
             return res.text;
         };
         try {
@@ -173,6 +175,7 @@ export class AgentSession {
                     reasoning: this.reasoning,
                     signal
                 }, model ? [model] : this.models, {
+                    pacing: this.pacing,
                     onRetry: (e, attempt, delayMs) => this.emit({type: 'retry', code: e.code, attempt, delayMs}),
                     onFallback: (from, e, to) => this.emit({type: 'fallback', from, to, code: e.code}),
                     // Free tiers allow few requests per minute: tell the child we are waiting, not stuck.

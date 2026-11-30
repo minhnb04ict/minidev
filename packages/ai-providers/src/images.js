@@ -12,6 +12,7 @@
  * have no free tier ("limit: 0"); OpenRouter has no free image model.
  */
 import {AIError, errorFromResponse, requestSignal, safeFetch} from './errors.js';
+import {backoffDelay, pacerFor} from './pacing.js';
 
 const DEFAULT_TIMEOUT_MS = 120000;
 
@@ -105,7 +106,17 @@ export const generateImage = async (connection, imageModel, request) => {
     throw new AIError('bad_request', `unknown image api "${imageModel.api}"`);
 };
 
-const COOLDOWN_MS = {quota: 6 * 60 * 60 * 1000, rate_limit: 60 * 1000, default: 10 * 60 * 1000};
+const COOLDOWN_MS = {quota: 6 * 60 * 60 * 1000, default: 10 * 60 * 1000};
+const BUSY = ['rate_limit', 'server', 'timeout', 'network'];
+const sleep = (ms, signal) => new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    if (signal) {
+        signal.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new AIError('aborted', 'request cancelled'));
+        }, {once: true});
+    }
+});
 
 /**
  * @param {object} options
@@ -114,9 +125,12 @@ const COOLDOWN_MS = {quota: 6 * 60 * 60 * 1000, rate_limit: 60 * 1000, default: 
  * @param {boolean} [options.allowPaid] also use models that cost money (off by default)
  * @param {typeof fetch} [options.fetch]
  * @param {() => number} [options.now]
+ * @param {() => number} [options.random]
+ * @param {Function} [options.sleep]
+ * @param {boolean} [options.pacing] false turns pacing off (tests)
  * @returns {{available: boolean, candidates: Array, generate: Function}}
  */
-export const createImageService = ({sources, allowPaid = false, fetch: fetchImpl, now = Date.now}) => {
+export const createImageService = ({sources, allowPaid = false, fetch: fetchImpl, now = Date.now, random = Math.random, sleep: sleepImpl = sleep, pacing = true}) => {
     const candidates = [];
     for (const free of [true, false]) {
         if (!free && !allowPaid) continue;
@@ -127,7 +141,10 @@ export const createImageService = ({sources, allowPaid = false, fetch: fetchImpl
         }
     }
     const cooldowns = new Map();
+    const strikes = new Map();
     const key = c => `${c.source.id}/${c.model.model}`;
+    // Pictures are slow and heavy: at most 2 at a time per computer and server, spaced ~2 s apart.
+    const pacer = c => (pacing ? pacerFor(`image:${c.source.id}`, {minGapMs: 2000, maxGapMs: 30000, maxConcurrent: 2}) : null);
     return {
         available: candidates.length > 0,
         candidates: candidates.map(c => ({provider: c.source.id, model: c.model.model, free: !!c.model.free})),
@@ -143,18 +160,32 @@ export const createImageService = ({sources, allowPaid = false, fetch: fetchImpl
             let lastError;
             for (let i = 0; i < list.length; i++) {
                 const c = list[i];
+                const p = pacer(c);
+                if (p) await p.acquire({now, sleep: sleepImpl, random, signal: request.signal});
                 try {
                     const image = await generateImage({
                         baseUrl: c.source.baseUrl, apiKey: c.source.apiKey, fetch: fetchImpl, providerId: c.source.id
                     }, c.model, request);
                     cooldowns.delete(key(c));
+                    strikes.delete(key(c));
+                    if (p) p.ok();
                     return {...image, provider: c.source.id, model: c.model.model};
                 } catch (e) {
                     if (!(e instanceof AIError) || e.code === 'aborted') throw e;
                     e.model = c.model.model;
                     lastError = e;
-                    cooldowns.set(key(c), now() + (COOLDOWN_MS[e.code] || COOLDOWN_MS.default));
+                    if (BUSY.includes(e.code)) {
+                        // Busy: rest a random 15 s - 2 min, longer each time in a row; other computers do the same.
+                        const strike = (strikes.get(key(c)) || 0) + 1;
+                        strikes.set(key(c), strike);
+                        if (p) p.busy();
+                        cooldowns.set(key(c), now() + backoffDelay(strike - 1, {baseMs: 30000, capMs: 120000, random}));
+                    } else {
+                        cooldowns.set(key(c), now() + (COOLDOWN_MS[e.code] || COOLDOWN_MS.default));
+                    }
                     if (i < list.length - 1 && request.onFallback) request.onFallback(key(c), e, key(list[i + 1]));
+                } finally {
+                    if (p) p.release();
                 }
             }
             throw lastError;

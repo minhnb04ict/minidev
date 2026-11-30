@@ -96,7 +96,7 @@ test('drawing tools use the picture model when there is one, SVG otherwise or as
         if (description === 'FAIL') throw new Error('model busy');
         return {bytes: png, format: kind === 'backdrop' ? 'jpg' : 'png', width: 240, height: 200};
     };
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', makePicture});
     await session.send('vẽ mèo');
     assert.deepEqual(asked, [
         ['an orange cat astronaut', 'sprite'], ['outer space with planets', 'backdrop'], ['FAIL', 'sprite']
@@ -117,7 +117,7 @@ test('a turn that only adds a backdrop is a change, and it is applied', async ()
         {text: 'xong'}
     ]);
     const makePicture = async () => ({bytes: new Uint8Array([1, 2, 3]), format: 'jpg', width: 960, height: 720});
-    const result = await new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture}).send('đổi phông');
+    const result = await new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', makePicture}).send('đổi phông');
     assert.equal(result.modified, true);
     assert.deepEqual(result.changes.costumes.map(c => c.change), ['added', 'shown']);
     assert.equal(host.state.json.targets[0].costumes[host.state.json.targets[0].currentCostume].name, 'rừng');
@@ -140,7 +140,7 @@ test('pictures asked in one response are drawn at the same time; new costumes ma
         {text: 'xong'}
     ]);
     const t0 = Date.now();
-    await new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture}).send('vẽ');
+    await new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', makePicture}).send('vẽ');
     const took = Date.now() - t0;
     assert.equal(started.length, 2);
     assert.ok(took < 290, `two 150 ms pictures took ${took} ms: they were drawn one after the other`);
@@ -153,7 +153,7 @@ test('pictures asked in one response are drawn at the same time; new costumes ma
         {toolCalls: [{id: 'd', name: 'add_costume', args: {sprite: 'Mèo', name: 'chạy', picture: 'the cat running'}}]},
         {text: 'xong'}
     ]);
-    await new AgentSession({provider: provider2, models: ['m1'], host: host2, mode: 'auto', makePicture}).send('thêm');
+    await new AgentSession({pacing: false, provider: provider2, models: ['m1'], host: host2, mode: 'auto', makePicture}).send('thêm');
     assert.equal(started[0].reference.format, 'svg');
     assert.match(started[0].reference.data, /<svg/);
 });
@@ -172,7 +172,7 @@ test('sprite sheet rules: frames are named by action/direction, kept together, a
         {toolCalls: [call('d', 'add_costume', {sprite: 'Mèo', picture: 'the cat running, step 2', action: 'run'})]},
         {text: 'xong'}
     ]);
-    await new AgentSession({provider, models: ['m1'], host, mode: 'auto', makePicture}).send('làm mèo chạy');
+    await new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', makePicture}).send('làm mèo chạy');
     const cat = host.state.json.targets.find(t => t.name === 'Mèo');
     assert.deepEqual(cat.costumes.map(c => c.name), [
         'char_meo_idle_E_01', 'char_meo_idle_E_02', 'char_meo_run_E_01', 'char_meo_run_E_02'
@@ -186,6 +186,6 @@ test('without a picture model, the picture option is not offered', async () => {
         tools = req.tools;
         return {text: 'ok'};
     }]);
-    await new AgentSession({provider, models: ['m1'], host: memoryHost()}).send('hi');
+    await new AgentSession({pacing: false, provider, models: ['m1'], host: memoryHost()}).send('hi');
     assert.ok(!tools.find(t => t.name === 'create_sprite').parameters.properties.picture);
 });

@@ -21,6 +21,7 @@ export const looksLikeApiKey = (value, apiKey) => {
 export {PRESETS, getPreset} from './presets.js';
 export {chatWithFallback, resetCooldowns} from './fallback.js';
 export {generateImage, createImageService} from './images.js';
+export {Pacer, pacerFor, backoffDelay, spreadOut, PACING_DEFAULTS} from './pacing.js';
 export {createGeminiProvider, createOpenAICompatibleProvider, createAnthropicProvider};
 
 /**

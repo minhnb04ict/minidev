@@ -34,6 +34,7 @@ const vi = {
     'minidev.costumeAi.noModel': 'Chưa có model vẽ ảnh. Nhờ người lớn nhập khóa của một nhà cung cấp vẽ được ảnh (ví dụ Agnes) trong Cài đặt AI của Devi.',
     'minidev.ai.elapsed': '{seconds} giây (tổng {total} giây)',
     'minidev.ai.tookSeconds': 'Hoàn thành trong {seconds} giây',
+    'minidev.ai.waitingBusy': 'Nhiều bạn đang dùng AI cùng lúc, Devi đang xếp hàng chờ đến lượt: {seconds} giây...',
     'minidev.ai.fallback': 'AI này đang bận, mình thử AI khác nhé...',
     'minidev.ai.tool.map': 'Đang xem project',
     'minidev.ai.tool.read': 'Đang đọc các khối của {sprite}',

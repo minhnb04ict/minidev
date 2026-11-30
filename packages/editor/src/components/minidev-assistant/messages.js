@@ -28,6 +28,11 @@ export default defineMessages({
         defaultMessage: 'The free AI needs a short rest. Continuing in {seconds} s...',
         description: 'Waiting because of a free-tier rate limit'
     },
+    waitingBusy: {
+        id: 'minidev.ai.waitingBusy',
+        defaultMessage: 'Many people are using the AI right now. Devi is waiting its turn: {seconds} s...',
+        description: 'Waiting because the AI server is busy (for example a whole class at once)'
+    },
     elapsed: {id: 'minidev.ai.elapsed', defaultMessage: '{seconds} s (total {total} s)', description: 'Seconds counter while waiting'},
     tookSeconds: {id: 'minidev.ai.tookSeconds', defaultMessage: 'Done in {seconds} s', description: 'Time a request took'},
     fallback: {id: 'minidev.ai.fallback', defaultMessage: 'That AI model is busy, trying another one...', description: 'Switching model'},

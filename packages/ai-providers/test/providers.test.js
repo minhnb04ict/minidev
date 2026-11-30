@@ -201,7 +201,7 @@ test('chatWithFallback moves to the next model when one is busy, and says which 
     );
     const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
     const switched = [];
-    const res = await chatWithFallback(provider, {messages: [{role: 'user', content: 'x'}]}, ['busy-model', 'ok-model'], {
+    const res = await chatWithFallback(provider, {messages: [{role: 'user', content: 'x'}]}, ['busy-model', 'ok-model'], {pacing: false, sleep: async () => {}, 
         retriesPerModel: 1, onFallback: (from, e, to) => switched.push([from, e.code, to])
     });
     assert.equal(res.model, 'ok-model');
@@ -214,7 +214,7 @@ test('chatWithFallback does not hide a wrong key behind other models', async () 
     resetCooldowns();
     const fetch = fakeFetch({status: 401, body: {error: {message: 'bad key'}}});
     const provider = createProvider({preset: 'gemini', apiKey: KEY, fetch});
-    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'auth');
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b'], {pacing: false}), e => e.code === 'auth');
     assert.equal(fetch.calls.length, 1);
 });
 
@@ -230,15 +230,15 @@ test('chatWithFallback skips a busy model on the next request (cooldown) and nev
             return {text: 'ok', toolCalls: [], finishReason: 'stop', usage: {inputTokens: 0, outputTokens: 0}};
         }
     };
-    const first = await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now, retriesPerModel: 2});
+    const first = await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {pacing: false, now, retriesPerModel: 2});
     assert.equal(first.model, 'fast');
     assert.deepEqual(seen, ['slow', 'fast'], 'the timeout was not retried');
     seen.length = 0;
-    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now});
+    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {pacing: false, now});
     assert.deepEqual(seen, ['fast'], 'the slow model is skipped while cooling down');
     clock += 11 * 60 * 1000;
     seen.length = 0;
-    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {now});
+    await chatWithFallback(provider, {messages: []}, ['slow', 'fast'], {pacing: false, now});
     assert.deepEqual(seen, ['slow', 'fast'], 'tried again after the cooldown');
 });
 
@@ -260,6 +260,7 @@ test('rate limits: switch model first, then wait for the retry time instead of f
         }
     };
     const options = {
+        random: () => 0,
         now: () => clock,
         sleep: async ms => {
             clock += ms;
@@ -269,7 +270,8 @@ test('rate limits: switch model first, then wait for the retry time instead of f
     const res = await chatWithFallback(provider, {messages: []}, ['a', 'b'], options);
     assert.equal(res.model, 'a');
     assert.deepEqual(seen, ['a', 'b', 'a'], 'a limited -> b limited -> wait -> a');
-    assert.deepEqual(waits, [30]);
+    assert.equal(waits.length, 1);
+    assert.ok(waits[0] >= 25 && waits[0] <= 30, `waited ${waits[0]} s (the retry time, less the pacing already spent)`);
 
     // "limit: 2" was learned (the refused request counts too): more requests are spaced out so that
     // no 60-second window holds more than 2 requests to "a".
@@ -291,9 +293,9 @@ test('when every model is out of daily quota, the error says "quota" (not a vagu
     const provider = {chat: async () => {
         throw new AIError('quota', 'per day limit', {retryAfter: 3600});
     }};
-    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'quota');
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b'], {pacing: false}), e => e.code === 'quota');
     // The next request does not even call the provider, and still explains why.
-    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b']), e => e.code === 'quota' && /quota/.test(e.message));
+    await assert.rejects(chatWithFallback(provider, {messages: []}, ['a', 'b'], {pacing: false}), e => e.code === 'quota' && /quota/.test(e.message));
 });
 
 test('a 403 "insufficient quota" (Agnes with no balance) is a quota error, not a wrong key', async () => {
@@ -309,13 +311,13 @@ test('"model not available for your group" moves on to the next model and names 
         {body: {choices: [{message: {content: 'OK'}, finish_reason: 'stop'}]}}
     );
     const provider = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch});
-    const res = await chatWithFallback(provider, {messages: []}, ['agnes-3.0-pro', 'agnes-3.0-flash']);
+    const res = await chatWithFallback(provider, {messages: []}, ['agnes-3.0-pro', 'agnes-3.0-flash'], {pacing: false});
     assert.equal(res.model, 'agnes-3.0-flash');
     resetCooldowns();
     const only = createProvider({preset: 'agnes', apiKey: 'sk-test-abcdefghijklmn', fetch: fakeFetch(
         {status: 403, body: {error: {message: 'Model x is not available for your current group.'}}}
     )});
-    await assert.rejects(chatWithFallback(only, {messages: []}, ['x']), e => e.code === 'not_found' && e.model === 'x');
+    await assert.rejects(chatWithFallback(only, {messages: []}, ['x'], {pacing: false}), e => e.code === 'not_found' && e.model === 'x');
 });
 
 test('looksLikeApiKey catches keys typed into the model box', () => {

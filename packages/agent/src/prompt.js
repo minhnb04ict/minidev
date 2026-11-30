@@ -34,10 +34,12 @@ ${HELP_LEVELS[helpLevel] || HELP_LEVELS.full}
 - For a task with several steps, include a short checklist (update_plan, in the child's language) in your first response,
   and mark it done in your last one.
 - Write scripts with add_scripts / replace_script in the block language below. Only the blocks listed exist.
-- Explain your scripts with short trailing comments in the child's language: "move (10) steps // Mỗi lần lặp đi 10 bước".
-  Always comment the hat block (what the script does and when it starts) and the blocks whose purpose is not obvious
-  (loops, conditions, variables, messages). Keep each comment under 80 characters. They become Scratch comments that
-  the child sees beside the blocks.
+- Explain the important parts of your scripts with short trailing comments in the child's language
+  ("forever // Lặp mãi: TeRa đi qua lại"). They become Scratch comments beside the blocks, so use few of them:
+  comment the hat block (what the whole script does) and only the key groups of blocks, such as the start of a loop
+  or a condition that decides something, or a block that sends a message. Never comment simple blocks whose words
+  already say what they do (move, say, wait, set, change, next costume). About 1-3 comments per script, each under 80
+  characters.
 - To change a script, prefer replace_script on that script (the child sees which old script your new one replaces).
 ${canRun ? '- After changing behaviour, test it once with run_project (press keys or click sprites if the scripts need it) and check\n  the report: positions, variables, speech. Read its warnings: some blocks cannot be checked in a test run. Fix only real\n  mistakes, and test at most twice in a turn.\n' : ''}- Give new variables, lists, messages and sprites short, clear names in the child's language (for example "điểm"
   for a score in Vietnamese). Do not reuse a variable that means something else, such as the default "my variable".

@@ -109,7 +109,7 @@ test('auto mode: the model plans, writes a script, answers; the project is updat
         ]},
         {text: 'Xong rồi! Bấm cờ xanh nhé.'}
     ]);
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'auto', onEvent: e => events.push(e)});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', onEvent: e => events.push(e)});
     const result = await session.send('cho robot đi qua lại');
     assert.equal(result.text, 'Xong rồi! Bấm cờ xanh nhé.');
     assert.equal(result.modified, true);
@@ -137,7 +137,7 @@ test('ask mode: changes wait for accept(); reject() leaves the project and tells
         {text: 'Mình đã thêm lời chào.'},
         {text: 'Được, mình sẽ không làm vậy.'}
     ]);
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'ask'});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'ask'});
     const result = await session.send('chào mọi người');
     assert.equal(result.modified, true);
     assert.equal(host.sets, 0, 'nothing applied yet');
@@ -158,7 +158,7 @@ test('the model sees scripts the child changed by hand since its last turn', asy
         {text: 'ok'},
         {text: 'Mình thấy bạn đã thêm một script mới!'}
     ]);
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'auto'});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto'});
     await session.send('đi 10 bước');
     // The child adds a script in the editor.
     host.state.json = writeScripts(host.state.json, 'Robot', 'when this sprite clicked\nsay [Ui da!]').project;
@@ -181,7 +181,7 @@ test('tool errors go back to the model, which fixes its code', async () => {
         },
         {text: 'Đã sửa.'}
     ]);
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'auto'});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto'});
     const result = await session.send('cho robot nhảy');
     assert.equal(result.modified, true);
     assert.match(readScripts(host.state.json, 'Robot')[0].text, /change y by \(10\)/);
@@ -197,7 +197,7 @@ test('hint mode offers only read-only tools and refuses changes', async () => {
         },
         {text: 'Bạn thử kéo khối "di chuyển 10 bước" vào nhé.'}
     ]);
-    const session = new AgentSession({provider, models: ['m1'], host, mode: 'auto', helpLevel: 'hint'});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host, mode: 'auto', helpLevel: 'hint'});
     const result = await session.send('làm sao cho robot đi?');
     assert.equal(result.modified, false);
     assert.equal(host.sets, 0);
@@ -205,7 +205,7 @@ test('hint mode offers only read-only tools and refuses changes', async () => {
 
 test('ask_user ends the turn with a question', async () => {
     const provider = scriptedProvider([{toolCalls: [call('ask_user', {question: 'Bạn muốn robot màu gì?'})]}]);
-    const session = new AgentSession({provider, models: ['m1'], host: memoryHost()});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host: memoryHost()});
     const result = await session.send('vẽ robot mới');
     assert.equal(result.question, 'Bạn muốn robot màu gì?');
     assert.equal(provider.requests.length, 1);
@@ -213,7 +213,7 @@ test('ask_user ends the turn with a question', async () => {
 
 test('a failed request leaves the conversation as it was, so the child can resend', async () => {
     const provider = scriptedProvider([new AIError('auth', 'wrong key'), {text: 'ok'}]);
-    const session = new AgentSession({provider, models: ['m1'], host: memoryHost()});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host: memoryHost()});
     await assert.rejects(session.send('xin chào'), e => e.code === 'auth');
     assert.equal(session.messages.length, 0);
     const again = await session.send('xin chào');
@@ -224,7 +224,7 @@ test('a failed request leaves the conversation as it was, so the child can resen
 test('the turn stops after maxSteps model calls', async () => {
     const loop = () => ({toolCalls: [call('get_project_map', {})]});
     const provider = scriptedProvider([loop, loop, loop]);
-    const session = new AgentSession({provider, models: ['m1'], host: memoryHost(), maxSteps: 3});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host: memoryHost(), maxSteps: 3});
     const result = await session.send('làm gì đó');
     assert.equal(result.stopped, 'max_steps');
     assert.equal(provider.requests.length, 3);
@@ -249,7 +249,7 @@ test('when the conversation grows, old turns are shrunk and then summarized by t
         }
         return realChat(request);
     };
-    const session = new AgentSession({provider, models: ['m1'], helperModels: ['helper'], host: memoryHost(), contextBudget: 1500});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], helperModels: ['helper'], host: memoryHost(), contextBudget: 1500});
     for (let i = 0; i < 4; i++) await session.send(`yêu cầu ${i} ${big}`);
     assert.ok(helper.length >= 1, 'the helper model summarized');
     const summary = session.messages.find(m => m.meta && m.meta.summary);
@@ -273,7 +273,7 @@ test('plan items in other shapes still show text (never "undefined")', async () 
 
 test('every request reminds the model of the answer language', async () => {
     const provider = scriptedProvider([{text: 'Chào bạn'}]);
-    const session = new AgentSession({provider, models: ['m1'], host: memoryHost(), language: 'vi'});
+    const session = new AgentSession({pacing: false, provider, models: ['m1'], host: memoryHost(), language: 'vi'});
     await session.send('hello');
     assert.match(provider.requests[0].messages[0].content, /\(Answer the child in Vietnamese\.\)$/);
 });

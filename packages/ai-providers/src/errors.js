@@ -137,13 +137,15 @@ const sleep = (ms, signal) => new Promise((resolve, reject) => {
  * @returns {Promise<T>}
  */
 export const withRetry = async (fn, options = {}) => {
-    const {retries = 2, baseDelayMs = 1000, maxDelayMs = 30000, signal, onRetry, shouldRetry = () => true} = options;
+    const {retries = 2, baseDelayMs = 1000, maxDelayMs = 30000, signal, onRetry, shouldRetry = () => true, random = Math.random} = options;
     for (let attempt = 0; ; attempt++) {
         try {
             return await fn();
         } catch (e) {
             if (!(e instanceof AIError) || !e.retryable || attempt >= retries || !shouldRetry(e)) throw e;
-            const delay = Math.min(maxDelayMs, e.retryAfter ? e.retryAfter * 1000 : baseDelayMs * (2 ** attempt));
+            // Random "jitter": computers that failed together do not retry together.
+            const full = Math.min(maxDelayMs, e.retryAfter ? e.retryAfter * 1000 : baseDelayMs * (2 ** attempt));
+            const delay = e.retryAfter ? Math.min(maxDelayMs, Math.round(full * (1 + (random() * 0.5)))) : Math.round((full / 2) + (random() * full / 2));
             if (onRetry) onRetry(e, attempt + 1, delay);
             await sleep(delay, signal);
         }

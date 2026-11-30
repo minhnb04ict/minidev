@@ -60,7 +60,7 @@ test('picture service: free models of every provider first, paid only when allow
         {id: 'busy', baseUrl: 'https://busy', apiKey: 'k2', imageModels: [{model: 'f1', api: 'agnes', free: true}]},
         {id: 'ok', baseUrl: 'https://ok', apiKey: 'k3', imageModels: [{model: 'f2', api: 'agnes', free: true}]}
     ];
-    const service = createImageService({sources, fetch});
+    const service = createImageService({pacing: false, sources, fetch});
     assert.deepEqual(service.candidates.map(c => c.model), ['f1', 'f2'], 'paid models are left out by default');
     const picture = await service.generate({prompt: 'apple'});
     assert.equal(picture.model, 'f2');
@@ -68,8 +68,8 @@ test('picture service: free models of every provider first, paid only when allow
     seen.length = 0;
     await service.generate({prompt: 'pear'});
     assert.deepEqual(seen, ['https://ok/images/generations'], 'the busy model rests');
-    assert.deepEqual(createImageService({sources, fetch, allowPaid: true}).candidates.map(c => c.model), ['f1', 'f2', 'p']);
-    await assert.rejects(createImageService({sources: [], fetch}).generate({prompt: 'x'}), e => e.code === 'not_found');
+    assert.deepEqual(createImageService({pacing: false, sources, fetch, allowPaid: true}).candidates.map(c => c.model), ['f1', 'f2', 'p']);
+    await assert.rejects(createImageService({pacing: false, sources: [], fetch}).generate({prompt: 'x'}), e => e.code === 'not_found');
 });
 
 test('free models come first in every preset; OpenRouter starts with openrouter/free', () => {

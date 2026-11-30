@@ -345,3 +345,14 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - **▶ Chạy thử** trước khi quyết định: nạp đúng bản nháp (không nhãn, không mờ) rồi bấm cờ xanh; "■ Dừng chạy thử" quay lại xem trước. "Không, cảm ơn" trả project cũ.
 - Agent ghi `scriptLog` (thêm / thay đoạn nào / xoá) cho từng lượt; danh sách thay đổi ghi "Thay N đoạn khối của TeRa" thay vì "thêm + xoá".
 - **TeRa mới** theo bản thiết kế của người dùng (xem mục nhân vật mặc định ở trên).
+
+**2026-11-30 (2): lớp học 35-50 máy dùng chung AI; chú thích gọn hơn; đánh giá thư viện Python→Scratch**
+- **Điều tiết request** (`ai-providers/src/pacing.js`), chạy độc lập trên từng máy (không cần máy chủ riêng):
+  - Yêu cầu đầu tiên sau lúc nghỉ chờ ngẫu nhiên 0-2 s: cả lớp bấm "Gửi" cùng lúc vẫn đến máy chủ rải đều trong ~2 s.
+  - Mỗi máy: các request cách nhau ≥ ~1 s (ngẫu nhiên 0,75-1,25×), tối đa 2 request cùng lúc (ảnh: cách ~2 s, tối đa 2).
+  - Thích nghi: mỗi lần máy chủ báo bận / quá tải thì khoảng cách nhân đôi (tới 20 s), mỗi lần thành công giảm dần về bình thường.
+  - Chờ sau lỗi = backoff mũ có "jitter" ngẫu nhiên: thử lại cùng model sau 1-2 s, 2-4 s...; model bận nghỉ ngẫu nhiên 20 s-3 phút (trước đây 10 phút → hết model rất nhanh khi cả lớp dùng). Retry-After của máy chủ được tôn trọng, cộng thêm phần ngẫu nhiên.
+  - Chờ tối đa 150 s thay vì báo lỗi; bé thấy "Nhiều bạn đang dùng AI cùng lúc, Devi đang xếp hàng chờ đến lượt: N giây...".
+  - Test mô phỏng 45 máy (`pacing.test.js`): bấm cùng lúc thì rải > 1,5 s; sau "busy" các máy thử lại rải > 15 s, không giây nào quá 6 máy, máy nào cũng nhận được trả lời.
+- **Chú thích**: chỉ chú thích khối mũ và các cụm lệnh quan trọng (vòng lặp, điều kiện, gửi tin nhắn), khoảng 1-3 chú thích mỗi đoạn; không chú thích khối đơn giản.
+- **Thư viện Python→Scratch**: không dùng. `scratch` (PyPI, 1.0.0, 2017) chỉ nói chuyện với Scratch 1.3 qua "remote sensors", không tạo khối. `pystage` chuyển **ngược** sb3→Python (và là thư viện game Python kiểu Scratch), không tạo .sb3. Cách hiện tại (DSL khớp 1-1 với khối, danh sách trắng 128 khối, kiểm tra từng dòng, test trên scratch-vm gốc) chính xác hơn.

@@ -298,14 +298,14 @@ class MiniDevAssistant extends React.Component {
             this.addItem('activity', {text: intl.formatMessage(messages.pictureFallback)});
             break;
         case 'waiting':
-            this.startCountdown(event.seconds);
+            this.startCountdown(event.seconds, event.reason);
             break;
         default:
         }
     }
-    startCountdown (seconds) {
+    startCountdown (seconds, reason) {
         clearInterval(this.waitTimer);
-        this.setState({waiting: seconds});
+        this.setState({waiting: seconds, waitReason: reason});
         this.waitTimer = setInterval(() => {
             this.setState(state => {
                 if (state.waiting <= 1) clearInterval(this.waitTimer);
@@ -591,7 +591,7 @@ class MiniDevAssistant extends React.Component {
                     {busy && (
                         <div className={styles.working}>
                             <span className={styles.spinner} />
-                            {waiting > 0 ? intl.formatMessage(messages.waiting, {seconds: waiting}) : activity}
+                            {waiting > 0 ? intl.formatMessage(this.state.waitReason === 'rate_limit' ? messages.waiting : messages.waitingBusy, {seconds: waiting}) : activity}
                             <span className={styles.elapsed}>
                                 {intl.formatMessage(messages.elapsed, {
                                     seconds: Math.max(0, Math.floor((this.state.now - this.state.activitySince) / 1000)),
