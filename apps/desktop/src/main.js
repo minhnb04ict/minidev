@@ -160,6 +160,13 @@ const createWindow = () => {
             app.exit(0);
         });
     }
+    if (process.env.MINIDEV_E2E_CONSOLE) {
+        // E2E diagnostics: the page's warnings and errors in this terminal.
+        win.webContents.on('console-message', (event, level, message) => {
+            // eslint-disable-next-line no-console
+            if (level >= 2) console.log(`RENDERER ${message}`);
+        });
+    }
     if (process.env.MINIDEV_E2E_PROMPT) {
         // Local check of the AI buddy with a real provider (see e2e.js).
         win.webContents.once('did-finish-load', async () => {

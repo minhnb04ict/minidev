@@ -44,11 +44,12 @@ const NUMBER_KINDS = new Set(['number', 'positive', 'whole', 'integer', 'angle']
  * @property {Array<{id: string, name: string, local: boolean}>} variables
  * @property {Array<{id: string, name: string, local: boolean}>} lists
  * @property {Array<{id: string, name: string}>} broadcasts
+ * @property {Array<object>} [procedures] Custom blocks of the target (see procedures.js proceduresOf).
  */
 
 const emptyContext = () => ({
     isStage: false, targetName: '', sprites: [], costumes: [], sounds: [], backdrops: [],
-    variables: [], lists: [], broadcasts: []
+    variables: [], lists: [], broadcasts: [], procedures: []
 });
 
 class CompileError extends Error {
@@ -84,9 +85,10 @@ class Compiler {
         const visit = node => {
             const block = BLOCKS_BY_OPCODE.get(node.opcode);
             for (const [name, arg] of Object.entries(node.args)) {
-                const spec = block.args[name];
                 if (arg.type === 'substack') arg.nodes.forEach(visit);
                 if (arg.type === 'block') visit(arg.node);
+                const spec = block ? block.args[name] : null; // custom block calls have no catalog entry
+                if (!spec) continue;
                 if (arg.type === 'field' && spec.kind === 'variable') this.ensureVariable(arg.value);
                 if (arg.type === 'field' && spec.kind === 'list') this.ensureList(arg.value);
                 if ((arg.type === 'field' && spec.kind === 'broadcastField') ||
@@ -193,7 +195,81 @@ class Compiler {
         return firstId;
     }
 
+    /**
+     * Gives the custom blocks defined in this text their input ids: the old ids when a definition is
+     * rewritten with the same name and inputs (calls elsewhere keep working), new ones otherwise.
+     */
+    assignProcedureIds (procedures, reuse = []) {
+        for (const proc of procedures) {
+            const old = reuse.find(r => r.proccode === proc.proccode && r.argumentids.length === proc.kinds.length);
+            proc.argumentids = old ? [...old.argumentids] : proc.kinds.map(() => this.newId());
+        }
+    }
+
+    /** define ...: procedures_definition -> procedures_prototype (shadow) -> argument reporter shadows. */
+    emitDefinition (node) {
+        const {proc} = node;
+        const id = this.newId();
+        const protoId = this.newId();
+        const proto = {
+            opcode: 'procedures_prototype', next: null, parent: id, inputs: {}, fields: {}, shadow: true, topLevel: false,
+            mutation: {
+                tagName: 'mutation', children: [], proccode: proc.proccode,
+                argumentids: JSON.stringify(proc.argumentids),
+                argumentnames: JSON.stringify(proc.names),
+                argumentdefaults: JSON.stringify(proc.kinds.map(k => (k === 'b' ? 'false' : ''))),
+                warp: String(!!proc.warp)
+            }
+        };
+        proc.argumentids.forEach((argId, i) => {
+            const shadowId = this.newId();
+            this.blocks[shadowId] = {
+                opcode: proc.kinds[i] === 'b' ? 'argument_reporter_boolean' : 'argument_reporter_string_number',
+                next: null, parent: protoId, inputs: {}, fields: {VALUE: [proc.names[i], null]}, shadow: true, topLevel: false
+            };
+            proto.inputs[argId] = [1, shadowId];
+        });
+        this.blocks[protoId] = proto;
+        this.blocks[id] = {
+            opcode: 'procedures_definition', next: null, parent: null, inputs: {custom_block: [1, protoId]},
+            fields: {}, shadow: false, topLevel: true
+        };
+        return id;
+    }
+
+    /** A call: procedures_call with the definition's proccode and input ids. */
+    emitCall (node, parentId) {
+        const {proc} = node;
+        const id = this.newId();
+        const out = {
+            opcode: 'procedures_call', next: null, parent: parentId, inputs: {}, fields: {}, shadow: false, topLevel: false,
+            mutation: {
+                tagName: 'mutation', children: [], proccode: proc.proccode,
+                argumentids: JSON.stringify(proc.argumentids), warp: String(!!proc.warp)
+            }
+        };
+        this.blocks[id] = out;
+        proc.argumentids.forEach((argId, i) => {
+            const arg = node.args[`ARG${i}`] || {type: 'empty'};
+            const spec = proc.kinds[i] === 'b' ? {kind: 'boolean'} : {kind: 'text', default: ''};
+            this.emitArg(out, id, argId, spec, arg, node.line);
+        });
+        return id;
+    }
+
+    /** (size) or <fast> inside a definition. */
+    emitParam (arg, parentId) {
+        const id = this.newId();
+        this.blocks[id] = {
+            opcode: arg.boolean ? 'argument_reporter_boolean' : 'argument_reporter_string_number',
+            next: null, parent: parentId, inputs: {}, fields: {VALUE: [arg.name, null]}, shadow: false, topLevel: false
+        };
+        return id;
+    }
+
     emitBlock (node, parentId, topLevel) {
+        if (node.opcode === 'procedures_definition') return this.emitDefinition(node);
+        if (node.opcode === 'procedures_call') return this.emitCall(node, parentId);
         this.checkTarget(node);
         const block = BLOCKS_BY_OPCODE.get(node.opcode);
         if (block.extension) this.extensions.add(block.extension);
@@ -219,6 +295,7 @@ class Compiler {
     /** A reporter going into a slot: a block id, or a compact [12, name, id] / [13, name, id] for variables/lists. */
     emitReporter (arg, parentId, line) {
         if (arg.type === 'block') return this.emitBlock(arg.node, parentId, false);
+        if (arg.type === 'param') return this.emitParam(arg, parentId);
         // arg.type === 'name'
         if (this.variables.has(arg.name)) {
             const v = this.variables.get(arg.name);
@@ -253,6 +330,7 @@ class Compiler {
         }
         if (kind === 'boolean') {
             if (arg.type === 'block') out.inputs[name] = [2, this.emitBlock(arg.node, id, false)];
+            if (arg.type === 'param') out.inputs[name] = [2, this.emitParam(arg, id)];
             return;
         }
         if (kind === 'substack') {
@@ -271,7 +349,7 @@ class Compiler {
                 shadow: true,
                 topLevel: false
             };
-            if (arg.type === 'block' || arg.type === 'name') {
+            if (arg.type === 'block' || arg.type === 'name' || arg.type === 'param') {
                 out.inputs[name] = [3, this.emitReporter(arg, id, line), shadowId];
             } else {
                 out.inputs[name] = [1, shadowId];
@@ -321,12 +399,13 @@ class Compiler {
  * Compiles DSL text into .sb3 blocks for one target.
  * @param {string} text DSL source.
  * @param {CompileContext} ctx Project facts (see contextFromProject).
- * @param {{x?: number, y?: number, idGenerator?: () => string}} [options]
+ * @param {{x?: number, y?: number, idGenerator?: () => string, reuseProcedures?: Array<object>}} [options]
+ *   reuseProcedures: definitions being replaced; one rewritten with the same name and inputs keeps its ids
  * @returns {{ok: boolean, errors: Array<{line: number, message: string}>, warnings: Array<object>,
  *   blocks: object, topLevelIds: string[], created: object, extensions: string[]}}
  */
 export const compile = (text, ctx = {}, options = {}) => {
-    const parsed = parse(text);
+    const parsed = parse(text, {procedures: ctx.procedures || []});
     const compiler = new Compiler(ctx, options);
     const result = {
         ok: false,
@@ -340,6 +419,7 @@ export const compile = (text, ctx = {}, options = {}) => {
     };
     if (result.errors.length) return result;
 
+    compiler.assignProcedureIds(parsed.procedures, options.reuseProcedures);
     compiler.collectNames(parsed.scripts);
     let y = options.y || 0;
     const x = options.x || 0;

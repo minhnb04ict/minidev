@@ -4,6 +4,8 @@
  */
 import {compile} from './compiler.js';
 import {decompile} from './decompiler.js';
+import {brokenCalls, proceduresOf, scriptOf} from './procedures.js';
+import {checkProject} from './analysis.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -37,7 +39,8 @@ export const contextFromProject = (project, targetName) => {
         backdrops: (stage.costumes || []).map(c => c.name),
         variables: [...entries(stage.variables, false), ...(isStage ? [] : entries(target.variables, true))],
         lists: [...entries(stage.lists, false), ...(isStage ? [] : entries(target.lists, true))],
-        broadcasts: Object.entries(stage.broadcasts || {}).map(([id, name]) => ({id, name}))
+        broadcasts: Object.entries(stage.broadcasts || {}).map(([id, name]) => ({id, name})),
+        procedures: proceduresOf(target.blocks)
     };
 };
 
@@ -101,7 +104,10 @@ export const writeScripts = (project, targetName, text, options = {}) => {
     target.blocks = target.blocks || {};
 
     let position = {x: 0, y: lowestY(target.blocks)};
+    // Custom blocks being rewritten keep their input ids, so calls in other scripts still fit.
+    let reuseProcedures = [];
     if (mode === 'replace-all') {
+        reuseProcedures = proceduresOf(target.blocks);
         target.blocks = {};
         // Comments on blocks go with them; free comments (notes) stay.
         for (const [commentId, comment] of Object.entries(target.comments || {})) {
@@ -114,10 +120,12 @@ export const writeScripts = (project, targetName, text, options = {}) => {
             return {ok: false, errors: [{line: 0, message: `no script with id "${options.scriptId}"`}], warnings: [], project: null, topLevelIds: [], created: {}};
         }
         position = {x: old.x || 0, y: old.y || 0};
+        const tree = collectTree(target.blocks, options.scriptId);
+        reuseProcedures = proceduresOf(target.blocks).filter(p => tree.has(p.definitionId));
         removeTree(target, options.scriptId);
     }
 
-    const result = compile(text, contextFromProject(next, targetName), {...position, idGenerator: options.idGenerator});
+    const result = compile(text, contextFromProject(next, targetName), {...position, idGenerator: options.idGenerator, reuseProcedures});
     if (!result.ok) {
         return {ok: false, errors: result.errors, warnings: result.warnings, project: null, topLevelIds: [], created: result.created};
     }
@@ -130,7 +138,23 @@ export const writeScripts = (project, targetName, text, options = {}) => {
     for (const l of result.created.lists) stage.lists[l.id] = [l.name, []];
     for (const b of result.created.broadcasts) stage.broadcasts[b.id] = b.name;
     next.extensions = [...new Set([...(next.extensions || []), ...result.extensions])];
-    return {ok: true, errors: [], warnings: result.warnings, project: next, topLevelIds: result.topLevelIds, created: result.created};
+    // New likely mistakes only (not ones the project already had). Calls left without a definition (a custom
+    // block was renamed) come first: they must be fixed in the same turn.
+    const had = new Set(checkProject(project));
+    const broken = brokenCalls(target.blocks);
+    const warnings = [
+        ...(broken.length ? [brokenMessage(target.blocks, broken)] : []),
+        ...result.warnings,
+        ...checkProject(next).filter(w => !had.has(w) && !/no longer defined/.test(w)).map(message => ({line: 0, message}))
+    ];
+    return {ok: true, errors: [], warnings, project: next, topLevelIds: result.topLevelIds, created: result.created};
+};
+
+const brokenMessage = (blocks, broken) => {
+    const names = [...new Set(broken.map(b => `"${b.proccode.replace(/%[sbn]/g, '()')}"`))].join(', ');
+    const scripts = [...new Set(broken.map(b => scriptOf(blocks, b.callId)))].map(id => `"${id}"`).join(', ');
+    return {line: 0, message: `FIX NOW: scripts ${scripts} still use the custom block ${names}, which is no longer defined. ` +
+        'Change those scripts to the new name and inputs in this turn (or keep the old name).'};
 };
 
 /** Removes one script (by its top block id) from a target. */
@@ -139,5 +163,7 @@ export const deleteScript = (project, targetName, scriptId) => {
     const target = findTarget(next, targetName);
     if (!target.blocks || !target.blocks[scriptId]) throw new Error(`no script with id "${scriptId}"`);
     removeTree(target, scriptId);
+    const broken = brokenCalls(target.blocks);
+    if (broken.length) throw new Error(brokenMessage(target.blocks, broken).message.replace('FIX NOW: ', '').replace('which is no longer defined. Change those scripts to the new name and inputs in this turn (or keep the old name).', 'which this script defines: delete or change those scripts first.'));
     return next;
 };

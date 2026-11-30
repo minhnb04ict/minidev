@@ -124,3 +124,35 @@ test('scripts with explanation comments open in vanilla Scratch with the comment
     assert.ok(Object.values(cat.comments).every(c => cat.blocks.getBlock(c.blockId)), 'each comment is on a block');
     assert.equal(cat.x, 10);
 });
+
+test('custom blocks (with number and boolean inputs, and "run without screen refresh") run in vanilla Scratch', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', `define bước (số bước) <nhanh> // Đi nhiều bước
+repeat (số bước)
+  if <nhanh> then
+    change x by (10)
+  else
+    change x by (1)
+  end
+end
+
+define cộng điểm (n) run without screen refresh
+change [điểm v] by (n)
+
+when flag clicked
+set [điểm v] to (0)
+go to x: (0) y: (0)
+bước (3) <(1) = (1)>
+bước (2) <>
+cộng điểm ((x position) * (2))
+say (điểm)`);
+    assert.deepEqual(result.errors, []);
+    const vm = await runInVanilla(base, result.project);
+    const cat = getSprite(vm, 'Mèo');
+    assert.equal(cat.x, 32);
+    assert.equal(Number(getStageVariable(vm, 'điểm').value), 64);
+    // The editor sees real custom blocks: a definition and calls with the same proccode.
+    const blocks = Object.values(cat.blocks._blocks);
+    assert.equal(blocks.filter(b => b.opcode === 'procedures_definition').length, 2);
+    assert.ok(blocks.filter(b => b.opcode === 'procedures_call').every(b => ['bước %s %b', 'cộng điểm %s'].includes(b.mutation.proccode)));
+});

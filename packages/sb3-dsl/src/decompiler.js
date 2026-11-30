@@ -4,6 +4,16 @@
  * so an agent knows not to rewrite it.
  */
 import {BLOCKS_BY_OPCODE, PRIMITIVE, fromMenuValue} from './catalog.js';
+import {NO_REFRESH, procKey, procText} from './procedures.js';
+
+const jsonList = text => {
+    try {
+        const value = JSON.parse(text);
+        return Array.isArray(value) ? value : [];
+    } catch (e) {
+        return [];
+    }
+};
 
 const NUMBER_KINDS = new Set(['number', 'positive', 'whole', 'integer', 'angle']);
 // Field dropdowns stored in upper case but nicer to read in lower case (the parser accepts both).
@@ -49,6 +59,8 @@ class Decompiler {
         if (!block) return '()';
         if (block.opcode === 'data_variable') return `(${block.fields.VARIABLE[0]})`;
         if (block.opcode === 'data_listcontents') return `(${block.fields.LIST[0]})`;
+        if (block.opcode === 'argument_reporter_string_number') return `(${block.fields.VALUE[0]})`;
+        if (block.opcode === 'argument_reporter_boolean') return `<${block.fields.VALUE[0]}>`;
         const def = BLOCKS_BY_OPCODE.get(block.opcode);
         if (!def) return `(${this.unsupported(block.opcode)})`;
         const body = this.fill(def, block);
@@ -111,6 +123,24 @@ class Decompiler {
             .replace(/ \?/g, '?');
     }
 
+    /** "define jump (height) <fast>" from a procedures_definition. */
+    definition (block) {
+        const proto = block.inputs.custom_block && this.blocks[block.inputs.custom_block[1]];
+        const m = proto && proto.mutation;
+        if (!m || procKey(m.proccode) === null) return null;
+        const names = jsonList(m.argumentnames);
+        const text = procText(m.proccode, (kind, i) => (kind === 'b' ? `<${names[i]}>` : `(${names[i]})`));
+        return `define ${text}${m.warp === true || m.warp === 'true' ? ` ${NO_REFRESH}` : ''}`;
+    }
+
+    /** "jump (10) <touching (edge v)?>" from a procedures_call. */
+    call (block) {
+        const m = block.mutation;
+        if (!m || procKey(m.proccode) === null) return null;
+        const ids = jsonList(m.argumentids);
+        return procText(m.proccode, (kind, i) => this.arg({kind: kind === 'b' ? 'boolean' : 'text'}, block, ids[i]));
+    }
+
     stack (id, depth, lines) {
         const pad = '  '.repeat(depth);
         let current = id;
@@ -118,7 +148,11 @@ class Decompiler {
             const block = this.blocks[current];
             if (!block) break;
             const def = BLOCKS_BY_OPCODE.get(block.opcode);
-            if (!def) {
+            const custom = block.opcode === 'procedures_definition' ? this.definition(block) :
+                block.opcode === 'procedures_call' ? this.call(block) : undefined;
+            if (custom) {
+                lines.push(pad + custom + this.commentOf(block));
+            } else if (!def) {
                 lines.push(`${pad}// unsupported block: ${block.opcode}`);
                 this.supported = false;
             } else if (def.shape === 'reporter' || def.shape === 'boolean') {

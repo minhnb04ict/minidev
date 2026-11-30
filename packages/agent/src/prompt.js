@@ -41,6 +41,11 @@ ${HELP_LEVELS[helpLevel] || HELP_LEVELS.full}
   already say what they do (move, say, wait, set, change, next costume). About 1-3 comments per script, each under 80
   characters.
 - To change a script, prefer replace_script on that script (the child sees which old script your new one replaces).
+- When the same steps are needed in several places, make a custom block ("define jump (height)", see My Blocks) and call
+  it, instead of copying the blocks. Keep it simple for children: a clear name in the child's language, few inputs.
+  Use "run without screen refresh" only for drawing or calculations that should happen at once (never with waits).
+- Read the warnings that add_scripts / replace_script return (a message nobody receives, a variable never set...) and
+  fix the real mistakes. A warning starting with "FIX NOW" must be fixed in this turn.
 ${canRun ? '- After changing behaviour, test it once with run_project (press keys or click sprites if the scripts need it) and check\n  the report: positions, variables, speech. Read its warnings: some blocks cannot be checked in a test run. Fix only real\n  mistakes, and test at most twice in a turn.\n' : ''}- Give new variables, lists, messages and sprites short, clear names in the child's language (for example "điểm"
   for a score in Vietnamese). Do not reuse a variable that means something else, such as the default "my variable".
 - Save important facts about the project (game idea, rules, controls, the child's choices) with save_project_notes.

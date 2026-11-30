@@ -12,16 +12,20 @@
  *   end
  *
  * A blank line or a hat block starts a new script. "//" starts a comment line.
+ * Custom blocks: "define jump (height) <fast>" starts a definition; "jump (10) <>" calls it (procedures.js).
  *
  * AST:
  *   Script: {line, nodes: Node[]}
  *   Node:   {opcode, line, args: {NAME: Arg}, mutation?}
  *   Arg:    {type: 'literal', value} | {type: 'menu', value} | {type: 'field', value}
  *         | {type: 'block', node} | {type: 'name', name} | {type: 'empty'}
- *         | {type: 'substack', nodes}
+ *         | {type: 'substack', nodes} | {type: 'param', name, boolean}  (an input of a custom block)
+ *   Custom blocks: {opcode: 'procedures_definition', proc} and {opcode: 'procedures_call', proc, args: {ARG0, ARG1...}}
+ *   where proc = {proccode, names, kinds, warp, argumentids?}
  */
 import {TEMPLATE_INDEX, BLOCKS_BY_OPCODE, BLOCKS, templateKey, parseTemplate} from './catalog.js';
 import {tokenize, DslSyntaxError} from './tokenizer.js';
+import {parseDefine, procKey, procText} from './procedures.js';
 
 const NUMBER_KINDS = new Set(['number', 'positive', 'whole', 'integer', 'angle']);
 const SLOT_KINDS = new Set([...NUMBER_KINDS, 'text', 'color']);
@@ -38,6 +42,27 @@ export class ParseError extends Error {
 class Mismatch extends Error {}
 
 const tokenKey = tokens => templateKey(tokens.map(t => (t.type === 'word' ? t.value.toLowerCase() : {arg: true})));
+
+/**
+ * AI models often write "(0 - (height))" or "set [x v] to 5": bare numbers where Scratch has a slot.
+ * Used only when the line matches no block as written ("days since 2000" keeps its word).
+ */
+const numbersAsGroups = tokens => tokens.map(t => (t.type === 'word' && isNumeric(t.value) ?
+    {type: 'group', bracket: '(', content: t.value, dropdown: false, value: t.value} : t));
+
+/** Index candidates for tokens, trying bare numbers as (number) slots when nothing matches as written. */
+const lookup = tokens => {
+    const exact = TEMPLATE_INDEX.get(tokenKey(tokens));
+    if (exact) return {candidates: exact, tokens};
+    const loose = numbersAsGroups(tokens);
+    return {candidates: TEMPLATE_INDEX.get(tokenKey(loose)) || [], tokens: loose};
+};
+
+const OPERATOR_WORDS = new Set(['+', '-', '*', '/', 'mod', '=', 'and', 'or']);
+/** "change y by (-1) * (height)": an expression that needs its own brackets. */
+const bracketHint = tokens => (tokens.some((t, i) => t.type === 'word' && OPERATOR_WORDS.has(t.value.toLowerCase()) &&
+    i > 0 && tokens[i - 1].type === 'group' && tokens[i + 1] && tokens[i + 1].type === 'group') ?
+    ' Put an expression in its own brackets, with every number in brackets too: change y by ((-1) * (height)).' : '');
 
 const formatTemplate = template => template.replace(/%[A-Z0-9_]+/g, '()').replace(/ \?/g, '?');
 
@@ -71,9 +96,25 @@ const matchField = (spec, value) => {
     throw new Mismatch(`"${value}" is not a valid option. Options: ${spec.options.join(', ')}`);
 };
 
+const procShown = proc => procText(proc.proccode, (kind, i) => (kind === 'b' ? `<${proc.names[i] || ''}>` : `(${proc.names[i] || ''})`));
+
 class Parser {
-    constructor (line) {
+    /**
+     * @param {number} line
+     * @param {{procs?: Map<string, object>, params?: Map<string, string>}} [scope]
+     *   procs: custom blocks by key; params: inputs of the definition being written (name -> 's' | 'b')
+     */
+    constructor (line, scope = {}) {
         this.line = line;
+        this.procs = scope.procs || new Map();
+        this.params = scope.params || null;
+    }
+
+    /** An input of the custom block being defined, used as a reporter: (size) or <fast>. */
+    param (content) {
+        const name = content.trim();
+        if (!this.params || !this.params.has(name)) return null;
+        return {type: 'param', name, boolean: this.params.get(name) === 'b'};
     }
 
     /** Parses the inside of a (...) or <...> group as a reporter or boolean block. */
@@ -84,15 +125,23 @@ class Parser {
         } catch (e) {
             throw new ParseError(e.message, this.line);
         }
+        const param = this.param(content);
+        if (param) {
+            if (expect === 'boolean' && !param.boolean) {
+                throw new ParseError(`"${param.name}" is a number/text input; only a <boolean> input fits a <...> slot`, this.line);
+            }
+            return param;
+        }
         const shapes = expect === 'boolean' ? ['boolean'] : ['reporter', 'boolean'];
-        const candidates = (TEMPLATE_INDEX.get(tokenKey(tokens)) || []).filter(c => shapes.includes(c.block.shape));
-        if (candidates.length) return {type: 'block', node: this.build(candidates, tokens, content)};
+        const found = lookup(tokens);
+        const candidates = found.candidates.filter(c => shapes.includes(c.block.shape));
+        if (candidates.length) return {type: 'block', node: this.build(candidates, found.tokens, content)};
         if (expect !== 'boolean' && tokens.length > 0 && tokens.every(t => t.type === 'word')) {
             // A variable or list, resolved by the compiler.
             return {type: 'name', name: content.trim()};
         }
         const what = expect === 'boolean' ? 'boolean block' : 'reporter block';
-        throw new ParseError(unknownBlockMessage(what, content, tokens, shapes), this.line);
+        throw new ParseError(unknownBlockMessage(what, content, tokens, shapes) + bracketHint(tokens), this.line);
     }
 
     arg (spec, token) {
@@ -115,6 +164,7 @@ class Parser {
         }
         if (kind === 'menu' || kind === 'broadcast') {
             if (token.bracket === '<') return this.expression(token.content, 'boolean');
+            if (!token.dropdown && token.bracket === '(' && this.param(token.content)) return this.param(token.content);
             if (token.dropdown || token.bracket === '[') return {type: 'menu', value: token.value};
             if (token.content === '') return {type: 'empty'};
             return this.expression(token.content, 'reporter');
@@ -165,19 +215,48 @@ class Parser {
             throw e;
         }
         const statementShapes = ['hat', 'stack', 'cap', 'c', 'c-cap'];
-        const all = TEMPLATE_INDEX.get(tokenKey(tokens)) || [];
+        const key = tokenKey(tokens);
+        const found = lookup(tokens);
+        const all = found.candidates;
         const candidates = all.filter(c => statementShapes.includes(c.block.shape));
         if (!candidates.length) {
+            if (this.procs.has(key)) return this.call(this.procs.get(key), tokens, text);
+            const looseKey = tokenKey(numbersAsGroups(tokens));
+            if (this.procs.has(looseKey)) return this.call(this.procs.get(looseKey), numbersAsGroups(tokens), text);
             if (all.length) {
                 throw new ParseError(`"${text}" is a reporter; it must be put inside another block's slot`, this.line);
             }
-            throw new ParseError(unknownBlockMessage('block', text, tokens, statementShapes), this.line);
+            let message = unknownBlockMessage('block', text, tokens, statementShapes) + bracketHint(tokens);
+            if (this.procs.size) {
+                message += ` Custom blocks of this sprite: ${[...this.procs.values()].map(p => `"${procShown(p)}"`).join(', ')}.`;
+            }
+            throw new ParseError(message, this.line);
         }
-        return this.build(candidates, tokens, text);
+        return this.build(candidates, found.tokens, text);
+    }
+
+    /** A call to a custom block: its inputs in order, as ARG0, ARG1... */
+    call (proc, tokens, source) {
+        const args = {};
+        let n = 0;
+        try {
+            for (const token of tokens) {
+                if (token.type !== 'group') continue;
+                const kind = proc.kinds[n];
+                args[`ARG${n}`] = this.arg({kind: kind === 'b' ? 'boolean' : 'text'}, token);
+                n++;
+            }
+        } catch (e) {
+            if (!(e instanceof Mismatch)) throw e;
+            throw new ParseError(`in "${source}": ${e.message} (the custom block is "${procShown(proc)}")`, this.line);
+        }
+        return {opcode: 'procedures_call', line: this.line, proc, args};
     }
 }
 
 const shapeOf = node => {
+    if (node.opcode === 'procedures_definition') return 'hat';
+    if (node.opcode === 'procedures_call') return 'stack';
     const shape = BLOCKS_BY_OPCODE.get(node.opcode).shape;
     if (node.opcode === 'control_stop' && node.mutation.hasnext === 'true') return 'stack';
     return shape;
@@ -207,15 +286,21 @@ export const splitTrailingComment = line => {
     return {code: line, comment: null};
 };
 
+const isDefine = line => /^define(\s|$)/i.test(line);
+
 /**
  * @param {string} text DSL source.
- * @returns {{scripts: Array<object>, errors: Array<{line: number, message: string}>, warnings: Array<object>}}
+ * @param {{procedures?: Array<{proccode: string, names: string[], kinds: string[], definitionId?: string}>}} [options]
+ *   procedures: custom blocks the target already has (they can be called)
+ * @returns {{scripts: Array<object>, errors: Array<{line: number, message: string}>, warnings: Array<object>,
+ *   procedures: Array<object>}} procedures: the custom blocks defined in this text
  */
-export const parse = text => {
+export const parse = (text, options = {}) => {
     const scripts = [];
     const errors = [];
     const warnings = [];
     let script = null;
+    let params = null; // inputs of the definition being written
     // Open C blocks: {node, argName, list}
     let frames = [];
     let ended = false; // the current list ended with a cap block
@@ -227,10 +312,44 @@ export const parse = text => {
         }
         frames = [];
         script = null;
+        params = null;
         ended = false;
     };
 
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
+
+    // Custom blocks first, so a script may call one defined further down.
+    const procs = new Map();
+    for (const p of options.procedures || []) {
+        const key = procKey(p.proccode);
+        if (key) procs.set(key, {...p, existing: true});
+    }
+    const defined = new Map(); // line number -> proc
+    const procedures = [];
+    lines.forEach((raw, index) => {
+        const line = splitTrailingComment(raw.trim()).code;
+        if (!isDefine(line)) return;
+        let proc;
+        try {
+            proc = parseDefine(line.slice(6));
+        } catch (e) {
+            errors.push({line: index + 1, message: `in "${line}": ${e.message}`});
+            return;
+        }
+        const key = procKey(proc.proccode);
+        const same = procs.get(key);
+        if (same) {
+            errors.push({line: index + 1, message: same.existing ?
+                `the custom block "${procShown(same)}" already exists in this sprite (its definition is script "${same.definitionId}"). ` +
+                'To change it, use replace_script on that script; to add another one, choose another name.' :
+                `the custom block "${procShown(same)}" is defined twice`});
+            return;
+        }
+        procs.set(key, proc);
+        defined.set(index + 1, proc);
+        procedures.push(proc);
+    });
+
     lines.forEach((raw, index) => {
         const lineNo = index + 1;
         const trimmed = raw.trim();
@@ -243,6 +362,9 @@ export const parse = text => {
             return;
         }
         const lower = line.toLowerCase();
+        // The body of a definition with an error is skipped up to the next script.
+        const broken = script && script.broken;
+        if (broken && (lower === 'end' || lower === 'else')) return;
         if (lower === 'end') {
             if (!frames.length) {
                 errors.push({line: lineNo, message: '"end" without an open C block (repeat, forever, if...)'});
@@ -268,7 +390,25 @@ export const parse = text => {
 
         let node;
         try {
-            node = new Parser(lineNo).statement(line);
+            if (isDefine(line)) {
+                const proc = defined.get(lineNo);
+                if (!proc) {
+                    // Its error is already listed; skip the body too (its inputs are unknown).
+                    if (script) closeScript(lineNo);
+                    script = {line: lineNo, nodes: [], broken: true};
+                    return;
+                }
+                node = {opcode: 'procedures_definition', line: lineNo, proc, args: {}};
+            } else if (broken) {
+                let hat = null;
+                try {
+                    hat = new Parser(lineNo, {procs}).statement(line);
+                } catch (e) { /* still inside the skipped body */ }
+                if (!hat || shapeOf(hat) !== 'hat') return;
+                node = hat;
+            } else {
+                node = new Parser(lineNo, {procs, params}).statement(line);
+            }
             if (comment) node.comment = comment;
         } catch (e) {
             if (!(e instanceof ParseError)) throw e;
@@ -280,6 +420,7 @@ export const parse = text => {
             if (script) closeScript(lineNo);
             script = {line: lineNo, nodes: [node]};
             scripts.push(script);
+            if (node.opcode === 'procedures_definition') params = new Map(node.proc.names.map((n, i) => [n, node.proc.kinds[i]]));
             return;
         }
         if (!script) {
@@ -301,5 +442,5 @@ export const parse = text => {
         }
     });
     if (script) closeScript(lines.length);
-    return {scripts, errors, warnings};
+    return {scripts: scripts.filter(sc => !sc.broken), errors, warnings, procedures};
 };

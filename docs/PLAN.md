@@ -356,3 +356,11 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
   - Test mô phỏng 45 máy (`pacing.test.js`): bấm cùng lúc thì rải > 1,5 s; sau "busy" các máy thử lại rải > 15 s, không giây nào quá 6 máy, máy nào cũng nhận được trả lời.
 - **Chú thích**: chỉ chú thích khối mũ và các cụm lệnh quan trọng (vòng lặp, điều kiện, gửi tin nhắn), khoảng 1-3 chú thích mỗi đoạn; không chú thích khối đơn giản.
 - **Thư viện Python→Scratch**: không dùng. `scratch` (PyPI, 1.0.0, 2017) chỉ nói chuyện với Scratch 1.3 qua "remote sensors", không tạo khối. `pystage` chuyển **ngược** sb3→Python (và là thư viện game Python kiểu Scratch), không tạo .sb3. Cách hiện tại (DSL khớp 1-1 với khối, danh sách trắng 128 khối, kiểm tra từng dòng, test trên scratch-vm gốc) chính xác hơn.
+
+**2026-11-30 (3): khối tự tạo (My Blocks) và kiểm tra lỗi cấp project — học từ goboscript, giữ DSL riêng**
+- Đánh giá goboscript: ngôn ngữ riêng (không phải Python), AI ít biết; biên dịch cả project từ file nên không sửa từng đoạn được; struct/hàm sinh khối khó đọc cho trẻ; không có gói npm; tác giả đánh dấu project do AI làm. → Không tích hợp, chỉ học 2 điểm mạnh.
+- DSL hỗ trợ `define tên (số) <đúng/sai>` (+ `run without screen refresh`) và lời gọi; biên dịch thành khối My Blocks thật, đọc ngược không mất gì; chạy đúng trên scratch-vm gốc (compat test).
+- Viết lại định nghĩa giữ nguyên id đầu vào (lời gọi ở đoạn khác vẫn chạy); đổi tên → cảnh báo "FIX NOW" chỉ rõ đoạn cần sửa; xoá định nghĩa còn được gọi → từ chối.
+- `checkProject`: tin nhắn gửi mà không ai nhận / nhận mà không ai gửi, biến dùng mà không bao giờ đặt giá trị, khối tự tạo không dùng, lời gọi khối không còn. Devi nhận các cảnh báo MỚI sau mỗi lần viết code và được dặn sửa lỗi thật.
+- Lỗi AI hay gặp nhất (thử thật với Agnes): quên ngoặc quanh số trong phép tính `(0 - (độ cao))`. Parser nay chấp nhận số trần khi dòng không khớp nguyên văn (`days since 2000` vẫn đúng), và gợi ý "đặt cả biểu thức trong ngoặc" khi thiếu ngoặc ngoài.
+- Sửa lỗi: chạy thử (run_project) trong editor không nạp được trang phục PNG (TeRa mới) → máy ảo chạy thử nay gắn BitmapAdapter như sân khấu thật.

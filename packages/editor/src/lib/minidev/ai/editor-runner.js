@@ -4,6 +4,7 @@
  */
 import VM from 'scratch-vm';
 import Renderer from 'scratch-render';
+import {BitmapAdapter as V2BitmapAdapter} from '@turbowarp/scratch-svg-renderer';
 import {createVmRunner} from '@minidev/agent';
 import storage from '../../storage';
 import {setupMiniDevVM} from '../setup-vm';
@@ -13,6 +14,8 @@ export const createEditorRunner = () => createVmRunner({
     VirtualMachine: VM,
     setupVM: vm => {
         vm.attachStorage(storage);
+        // Bitmap costumes (PNG, like TeRa) need this to load, as on the real stage (containers/stage.jsx).
+        vm.attachV2BitmapAdapter(new V2BitmapAdapter());
         setupMiniDevVM(vm);
         try {
             const canvas = document.createElement('canvas');

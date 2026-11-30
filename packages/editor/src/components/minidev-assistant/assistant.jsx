@@ -283,7 +283,12 @@ class MiniDevAssistant extends React.Component {
             break;
         }
         case 'tool_end':
-            if (!event.ok && event.name !== 'ask_user') this.addItem('activity', {text: intl.formatMessage(messages.toolFailed)});
+            if (!event.ok && event.name !== 'ask_user') {
+                this.addItem('activity', {text: intl.formatMessage(messages.toolFailed)});
+                // For developers (DevTools / E2E logs): what Devi got wrong. The child sees the friendly line above.
+                // eslint-disable-next-line no-console
+                console.warn('[Devi] tool failed', event.name, JSON.stringify(event.result).slice(0, 600));
+            }
             break;
         case 'fallback':
             this.addItem('activity', {text: intl.formatMessage(messages.fallback)});

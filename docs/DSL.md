@@ -67,9 +67,35 @@ validateProject(project);                 // blocks/extensions vanilla Scratch l
 blockReference();                         // every block, as text for an AI prompt
 ```
 
+## Custom blocks (My Blocks)
+
+```
+define nhảy (độ cao) <nhanh>              // (name) = number/text input, <name> = boolean input
+change y by (độ cao)                      // inside the definition the inputs are argument reporters
+define vẽ hình vuông (cạnh) run without screen refresh
+
+when flag clicked
+nhảy (30) <key (space v) pressed?>        // a call; it may come before or after the definition
+```
+
+Compiled to the real Scratch blocks (`procedures_definition` → `procedures_prototype` with proccode
+`nhảy %s %b`, argument ids/names/defaults and warp; `procedures_call` with the same proccode and ids).
+Custom blocks belong to one sprite. Checks: unknown calls (the error lists the sprite's custom blocks),
+a name defined twice or already a Scratch block, a number/text input in a `<...>` slot. Rewriting a
+definition with the same name and inputs keeps its input ids, so other scripts' calls keep working;
+renaming it returns a `FIX NOW` warning naming the scripts whose calls must change; deleting a
+definition that is still called is refused.
+
+## Project checks
+
+`checkProject(project)` lists likely mistakes: a message sent that no script receives, a "when I receive"
+that nothing sends, a variable that is used but never set or changed, a custom block never used, a call to
+a custom block that no longer exists. `writeScripts` returns the new ones (not those the project already
+had) in `warnings`, so the agent fixes what it just broke.
+
 ## Not supported yet
 
-Custom blocks (My Blocks), the Music / Video Sensing / Text to Speech / Translate extensions and
+The Music / Video Sensing / Text to Speech / Translate extensions and
 hardware extensions. Scripts that use them are read with `// unsupported block` lines and marked
 `supported: false`, so the agent leaves them alone.
 

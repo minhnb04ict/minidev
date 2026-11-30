@@ -57,5 +57,11 @@ export const blockReference = () => {
         if (category === 'control') out.push('if <> then\n  ...\nelse\n  ...\nend');
         out.push('');
     }
+    out.push('## My Blocks (custom blocks of one sprite)');
+    out.push('define jump (height) <fast>          // (name) = number/text input, <name> = true/false input');
+    out.push('  change y by (height)               // inside the definition, (height) and <fast> are its inputs');
+    out.push('define draw square (size) run without screen refresh   // runs all at once (fast drawing)');
+    out.push('jump (10) <key (space v) pressed?>   // a call, like any other block');
+    out.push('');
     return out.join('\n');
 };

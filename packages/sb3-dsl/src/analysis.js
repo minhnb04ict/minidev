@@ -219,3 +219,72 @@ export const diffProjects = (before, after) => {
         empty: !sprites.added.length && !sprites.removed.length && !scripts.length && !costumes.length
     };
 };
+
+/**
+ * Likely mistakes across the whole project (a script that can never run, a message nobody hears...).
+ * They are warnings: the project still works, but it probably does not do what was meant.
+ * @param {object} project project.json
+ * @returns {string[]}
+ */
+export const checkProject = project => {
+    const warnings = [];
+    const sent = new Set();
+    const received = new Map(); // message -> sprite names
+    let dynamicSend = false;
+    const varReads = new Set();
+    const varWrites = new Set();
+    for (const target of project.targets) {
+        const blocks = target.blocks || {};
+        const procs = new Map(); // proccode -> shown text
+        const calls = new Set();
+        for (const block of Object.values(blocks)) {
+            if (Array.isArray(block)) {
+                if (block[0] === PRIMITIVE.variable) varReads.add(block[1]);
+                continue;
+            }
+            if (SENDS.has(block.opcode)) {
+                const input = block.inputs.BROADCAST_INPUT;
+                if (input && input[0] === 1 && Array.isArray(input[1])) sent.add(input[1][1]);
+                else if (input) dynamicSend = true;
+            }
+            if (block.opcode === 'event_whenbroadcastreceived' && block.fields.BROADCAST_OPTION) {
+                const name = block.fields.BROADCAST_OPTION[0];
+                if (!received.has(name)) received.set(name, []);
+                received.get(name).push(targetName(target));
+            }
+            if (block.opcode === 'data_variable') varReads.add(block.fields.VARIABLE[0]);
+            if (block.opcode === 'data_setvariableto' || block.opcode === 'data_changevariableby') varWrites.add(block.fields.VARIABLE[0]);
+            for (const input of Object.values(block.inputs || {})) {
+                for (const part of input.slice(1)) {
+                    if (Array.isArray(part) && part[0] === PRIMITIVE.variable) varReads.add(part[1]);
+                }
+            }
+            if (block.opcode === 'procedures_prototype' && block.mutation) {
+                procs.set(block.mutation.proccode, block.mutation.proccode.replace(/%[sbn]/g, '()'));
+            }
+            if (block.opcode === 'procedures_call' && block.mutation) calls.add(block.mutation.proccode);
+        }
+        for (const proccode of calls) {
+            if (!procs.has(proccode)) {
+                warnings.push(`${targetName(target)} calls the custom block "${proccode.replace(/%[sbn]/g, '()')}", which is no longer defined`);
+            }
+        }
+        for (const [proccode, shown] of procs) {
+            if (!calls.has(proccode)) warnings.push(`the custom block "${shown}" of ${targetName(target)} is defined but never used`);
+        }
+    }
+    for (const name of sent) {
+        if (!received.has(name)) warnings.push(`message "${name}" is sent but no script has "when I receive [${name} v]"`);
+    }
+    if (!dynamicSend) {
+        for (const [name, sprites] of received) {
+            if (!sent.has(name)) {
+                warnings.push(`no script sends message "${name}": "when I receive [${name} v]" in ${sprites.join(', ')} never runs`);
+            }
+        }
+    }
+    for (const name of varReads) {
+        if (!varWrites.has(name)) warnings.push(`variable "${name}" is used but never set or changed: it always keeps its starting value`);
+    }
+    return warnings;
+};
