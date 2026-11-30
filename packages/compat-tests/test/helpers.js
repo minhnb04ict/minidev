@@ -180,21 +180,24 @@ export {VanillaVM, VanillaStorage};
 const defaultProjectDir = path.join(editorDir, 'src', 'lib', 'default-project');
 
 /**
- * MiniDev's default project as an agent state ({json, assets}): a white backdrop and TeRa, the tech bunny.
+ * MiniDev's default project as an agent state ({json, assets}): a white backdrop and TeRa (two PNG frames).
  * @returns {{json: object, assets: object}}
  */
 export const defaultProjectState = () => {
     const fs = require('node:fs');
-    const svgOf = file => fs.readFileSync(path.join(defaultProjectDir, file), 'utf8');
     const asset = file => {
-        const data = svgOf(file);
+        const svg = file.endsWith('.svg');
+        const data = svg ? fs.readFileSync(path.join(defaultProjectDir, file), 'utf8') : new Uint8Array(fs.readFileSync(path.join(defaultProjectDir, file)));
         const assetId = createHash('md5').update(data).digest('hex');
-        return {assetId, md5ext: `${assetId}.svg`, data};
+        return {assetId, md5ext: `${assetId}.${svg ? 'svg' : 'png'}`, data, svg};
     };
     const backdrop = asset('cd21514d0531fdffb22204e0ec5ed84a.svg');
-    const teraA = asset('tera-a.svg');
-    const teraB = asset('tera-b.svg');
-    const costume = (a, name, cx, cy) => ({name, dataFormat: 'svg', assetId: a.assetId, md5ext: a.md5ext, rotationCenterX: cx, rotationCenterY: cy});
+    const teraA = asset('tera-a.png');
+    const teraB = asset('tera-b.png');
+    const costume = (a, name, cx, cy) => ({
+        name, dataFormat: a.svg ? 'svg' : 'png', assetId: a.assetId, md5ext: a.md5ext, rotationCenterX: cx, rotationCenterY: cy,
+        ...(a.svg ? {} : {bitmapResolution: 2})
+    });
     return {
         json: {
             targets: [
@@ -202,7 +205,7 @@ export const defaultProjectState = () => {
                     currentCostume: 0, costumes: [costume(backdrop, 'backdrop1', 240, 180)], sounds: [], volume: 100, layerOrder: 0,
                     tempo: 60, videoTransparency: 50, videoState: 'on', textToSpeechLanguage: null},
                 {isStage: false, name: 'TeRa', variables: {}, lists: {}, broadcasts: {}, blocks: {}, comments: {},
-                    currentCostume: 0, costumes: [costume(teraA, 'char_tera_idle_S_01', 55, 88), costume(teraB, 'char_tera_wave_S_01', 55, 88)],
+                    currentCostume: 0, costumes: [costume(teraA, 'char_tera_idle_S_01', 128, 256), costume(teraB, 'char_tera_wave_S_01', 128, 256)],
                     sounds: [], volume: 100, layerOrder: 1, visible: true, x: 0, y: 0, size: 100, direction: 90,
                     draggable: false, rotationStyle: 'all around'}
             ],

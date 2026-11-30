@@ -11,10 +11,11 @@ let messages = defineMessages({
 
 messages = {...messages, ...sharedMessages};
 
-// MiniDev: md5 of tera-a.svg / tera-b.svg. Update these if the files change
+// MiniDev: md5 of tera-a.png / tera-b.png (256x256 sprite-sheet cells, feet at the bottom centre).
+// Update these if the files change
 // (the compat tests check that they match).
-export const TERA_A_MD5 = '141447269c883ea75444221d07297090';
-export const TERA_B_MD5 = '54d9c7078d3106da51bcbc2166ce0dcc';
+export const TERA_A_MD5 = 'f7c653716c11cc3c02448e9f0919ec00';
+export const TERA_B_MD5 = 'd0d100a5996602e556c195ba81f2e588';
 
 // use the default message if a translation function is not passed
 const defaultTranslator = msgObj => msgObj.defaultMessage;
@@ -56,7 +57,7 @@ const projectData = translateFunction => {
             },
             {
                 isStage: false,
-                // MiniDev: the default sprite is TeRa, a cute tech bunny.
+                // MiniDev: the default sprite is TeRa, a chibi girl in a bunny hood with headphones.
                 name: 'TeRa',
                 variables: {},
                 lists: {},
@@ -68,20 +69,20 @@ const projectData = translateFunction => {
                     {
                         assetId: TERA_A_MD5,
                         name: 'char_tera_idle_S_01',
-                        bitmapResolution: 1,
-                        md5ext: `${TERA_A_MD5}.svg`,
-                        dataFormat: 'svg',
-                        rotationCenterX: 55,
-                        rotationCenterY: 88
+                        bitmapResolution: 2,
+                        md5ext: `${TERA_A_MD5}.png`,
+                        dataFormat: 'png',
+                        rotationCenterX: 128,
+                        rotationCenterY: 256
                     },
                     {
                         assetId: TERA_B_MD5,
                         name: 'char_tera_wave_S_01',
-                        bitmapResolution: 1,
-                        md5ext: `${TERA_B_MD5}.svg`,
-                        dataFormat: 'svg',
-                        rotationCenterX: 55,
-                        rotationCenterY: 88
+                        bitmapResolution: 2,
+                        md5ext: `${TERA_B_MD5}.png`,
+                        dataFormat: 'png',
+                        rotationCenterX: 128,
+                        rotationCenterY: 256
                     }
                 ],
                 sounds: [],

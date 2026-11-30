@@ -132,6 +132,7 @@ export const TOOLS = [
             const result = writeScripts(ctx.getDraft().json, sprite, code, {mode: 'append'});
             if (!result.ok) return {ok: false, errors: result.errors, hint: 'Fix the lines listed and call add_scripts again.'};
             ctx.setDraft({...ctx.getDraft(), json: result.project});
+            if (ctx.log) ctx.log({type: 'added', sprite, ids: result.topLevelIds});
             return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), warnings: result.warnings};
         }
     },
@@ -148,6 +149,8 @@ export const TOOLS = [
             const result = writeScripts(ctx.getDraft().json, sprite, code, {mode: 'replace', scriptId});
             if (!result.ok) return {ok: false, errors: result.errors};
             ctx.setDraft({...ctx.getDraft(), json: result.project});
+            // Which old script the new one replaces: shown to the child before accepting.
+            if (ctx.log) ctx.log({type: 'replaced', sprite, oldId: scriptId, ids: result.topLevelIds});
             return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), warnings: result.warnings};
         }
     },
@@ -158,6 +161,7 @@ export const TOOLS = [
         modifies: true,
         run: ({sprite, script_id: scriptId}, ctx) => {
             ctx.setDraft({...ctx.getDraft(), json: deleteScript(ctx.getDraft().json, sprite, scriptId)});
+            if (ctx.log) ctx.log({type: 'removed', sprite, oldId: scriptId});
             return {ok: true};
         }
     },

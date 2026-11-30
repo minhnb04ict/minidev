@@ -136,7 +136,10 @@ export class AgentSession {
 
         let draft = cloneState(current);
         let modified = false;
+        // What happened to scripts this turn (added / replaced which / removed), for the preview.
+        const scriptLog = [];
         const ctx = {
+            log: entry => scriptLog.push(entry),
             getDraft: () => draft,
             setDraft: next => {
                 draft = next;
@@ -262,12 +265,15 @@ export class AgentSession {
         const changes = modified ? diffProjects(current.json, draft.json) : null;
         const issues = modified ? validateProject(draft.json).issues : [];
         if (modified && !changes.empty) {
-            this.pending = {before: current, draft};
+            this.pending = {before: current, draft, scriptLog};
             if (this.mode === 'auto') await this.accept();
         } else {
             this.lastSnapshot = current.json;
         }
-        const result = {text, question, modified: !!(modified && changes && !changes.empty), changes, issues, model, steps: steps + (stopped ? 0 : 1), stopped};
+        const result = {
+            text, question, modified: !!(modified && changes && !changes.empty), changes, issues, model,
+            steps: steps + (stopped ? 0 : 1), stopped, scriptLog
+        };
         this.emit({type: 'done', result});
         return result;
     }
@@ -275,6 +281,16 @@ export class AgentSession {
     /** The draft waiting for the child's decision (ask mode), or null. */
     get pendingDraft () {
         return this.pending ? this.pending.draft : null;
+    }
+
+    /** The project as it was before the waiting draft (to restore after a preview), or null. */
+    get pendingBefore () {
+        return this.pending ? this.pending.before : null;
+    }
+
+    /** What the waiting draft does to scripts: [{type: 'added'|'replaced'|'removed', sprite, ids?, oldId?}]. */
+    get pendingScriptLog () {
+        return this.pending ? this.pending.scriptLog : [];
     }
 
     /** Applies the waiting draft to the child's project, keeping a checkpoint to undo. */

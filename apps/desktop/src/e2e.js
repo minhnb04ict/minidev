@@ -242,3 +242,63 @@ const runCostumeE2E = async (win, {provider, apiKey, steps, shots}) => {
 };
 
 module.exports.runCostumeE2E = runCostumeE2E;
+
+/**
+ * Preview of Devi's changes in the blocks area: turn 1 writes a script (accepted), turn 2 changes it.
+ * Screenshots: the preview (faded new script beside the outlined old one), the test run, the result.
+ */
+const runPreviewE2E = async (win, {provider, apiKey, prompts, shots}) => {
+    const js = code => win.webContents.executeJavaScript(code);
+    await js(`
+        localStorage.setItem('minidev:ai-settings', JSON.stringify({preset: ${JSON.stringify(provider)}, mode: 'ask'}));
+        localStorage.setItem('minidev:ai-panel-open', 'true');
+        localStorage.setItem('minidev:ai-panel-width', '360');
+        sessionStorage.setItem('minidev:ai-key:' + ${JSON.stringify(provider)}, ${JSON.stringify(apiKey)});
+        true`);
+    win.webContents.reload();
+    await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    for (let i = 0; i < 60 && !(await js('!!document.querySelector(\'[data-minidev="assistant"] textarea:not([disabled])\')')); i++) await sleep(500);
+    await sleep(1500);
+    const send = text => js(`(() => {
+        const box = document.querySelector('[data-minidev="assistant"] textarea');
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set;
+        setter.call(box, ${JSON.stringify(text)});
+        box.dispatchEvent(new Event('input', {bubbles: true}));
+        box.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+        return true;
+    })()`);
+    const waitPending = async () => {
+        const started = Date.now();
+        while (Date.now() - started < 240000) {
+            if (await js('!!document.querySelector(\'[data-minidev="assistant-pending"]\')')) return Math.round((Date.now() - started) / 1000);
+            if (await js('!document.querySelector(\'[data-minidev="assistant"] [class*="spinner"]\')') && Date.now() - started > 8000) return -1;
+            await sleep(1000);
+        }
+        return -1;
+    };
+    const click = text => js(`(() => { const b = [...document.querySelectorAll('[data-minidev="assistant"] button')].find(x => ${text}.test(x.textContent)); if (b) b.click(); return !!b; })()`);
+    const ghosts = () => js('({new: document.querySelectorAll(".minidev-ghost-new").length, old: document.querySelectorAll(".minidev-ghost-old").length})');
+    const rows = [];
+    for (const [n, prompt] of prompts.entries()) {
+        await send(prompt);
+        const seconds = await waitPending();
+        await sleep(1500);
+        const g = await ghosts();
+        fs.writeFileSync(`${shots}/preview-${n}-shown.png`, (await win.webContents.capturePage()).toPNG());
+        let tested = false;
+        if (n === prompts.length - 1 && seconds >= 0) {
+            tested = await click('/Chạy thử|Try it/');
+            await sleep(3000);
+            fs.writeFileSync(`${shots}/preview-${n}-testing.png`, (await win.webContents.capturePage()).toPNG());
+            await click('/Dừng chạy thử|Stop trying/');
+            await sleep(1500);
+        }
+        const accepted = seconds >= 0 && await click('/Dùng thay đổi|Use these/');
+        await sleep(2500);
+        fs.writeFileSync(`${shots}/preview-${n}-after.png`, (await win.webContents.capturePage()).toPNG());
+        rows.push({prompt: n, seconds, ghosts: g, tested, accepted, after: await ghosts()});
+    }
+    return rows;
+};
+
+module.exports.runPreviewE2E = runPreviewE2E;

@@ -65,6 +65,10 @@ class Compiler {
         this.ctx = {...emptyContext(), ...ctx};
         this.newId = options.idGenerator || randomId;
         this.blocks = {};
+        this.comments = {};
+        // Statement blocks with a comment: {blockId, text, order} (order = line position, to place the comment).
+        this.commented = [];
+        this.statementCount = 0;
         this.created = {variables: [], lists: [], broadcasts: []};
         this.extensions = new Set();
         this.errors = [];
@@ -179,7 +183,9 @@ class Compiler {
         let firstId = null;
         let prevId = null;
         for (const node of nodes) {
+            const order = this.statementCount++;
             const id = this.emitBlock(node, prevId || parentId, false);
+            if (node.comment) this.commented.push({blockId: id, text: node.comment, order});
             if (prevId) this.blocks[prevId].next = id;
             else firstId = id;
             prevId = id;
@@ -327,6 +333,7 @@ export const compile = (text, ctx = {}, options = {}) => {
         errors: [...parsed.errors],
         warnings: [...parsed.warnings],
         blocks: {},
+        comments: {},
         topLevelIds: [],
         created: compiler.created,
         extensions: []
@@ -338,12 +345,23 @@ export const compile = (text, ctx = {}, options = {}) => {
     const x = options.x || 0;
     for (const script of parsed.scripts) {
         try {
+            const firstOrder = compiler.statementCount;
+            const firstComment = compiler.commented.length;
             const firstId = compiler.emitChain(script.nodes, null);
             const top = compiler.blocks[firstId];
             top.topLevel = true;
             top.parent = null;
             top.x = x;
             top.y = y;
+            // Comments sit to the right of the script, level with their block.
+            for (const c of compiler.commented.slice(firstComment)) {
+                const commentId = compiler.newId();
+                compiler.comments[commentId] = {
+                    blockId: c.blockId, x: x + 380, y: y + (48 * (c.order - firstOrder)),
+                    width: 240, height: 64, minimized: false, text: c.text
+                };
+                compiler.blocks[c.blockId].comment = commentId;
+            }
             result.topLevelIds.push(firstId);
             y += 64 + 48 * countLines(script.nodes);
         } catch (e) {
@@ -352,6 +370,7 @@ export const compile = (text, ctx = {}, options = {}) => {
         }
     }
     result.blocks = compiler.blocks;
+    result.comments = compiler.comments;
     result.extensions = [...compiler.extensions];
     result.ok = result.errors.length === 0;
     return result;

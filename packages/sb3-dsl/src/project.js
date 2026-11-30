@@ -45,7 +45,19 @@ export const contextFromProject = (project, targetName) => {
  * The target's scripts as DSL text.
  * @returns {Array<{id: string, text: string, x: number, y: number, supported: boolean}>}
  */
-export const readScripts = (project, targetName) => decompile(findTarget(project, targetName).blocks || {});
+export const readScripts = (project, targetName) => {
+    const target = findTarget(project, targetName);
+    return decompile(target.blocks || {}, target.comments || {});
+};
+
+/** Removes blocks and the comments attached to them. */
+const removeTree = (target, rootId) => {
+    const ids = collectTree(target.blocks, rootId);
+    for (const id of ids) delete target.blocks[id];
+    for (const [commentId, comment] of Object.entries(target.comments || {})) {
+        if (comment.blockId && ids.has(comment.blockId)) delete target.comments[commentId];
+    }
+};
 
 /** Ids of a block and everything attached to it (next blocks, inputs, shadows). */
 const collectTree = (blocks, rootId, out = new Set()) => {
@@ -91,6 +103,10 @@ export const writeScripts = (project, targetName, text, options = {}) => {
     let position = {x: 0, y: lowestY(target.blocks)};
     if (mode === 'replace-all') {
         target.blocks = {};
+        // Comments on blocks go with them; free comments (notes) stay.
+        for (const [commentId, comment] of Object.entries(target.comments || {})) {
+            if (comment.blockId) delete target.comments[commentId];
+        }
         position = {x: 0, y: 0};
     } else if (mode === 'replace') {
         const old = target.blocks[options.scriptId];
@@ -98,7 +114,7 @@ export const writeScripts = (project, targetName, text, options = {}) => {
             return {ok: false, errors: [{line: 0, message: `no script with id "${options.scriptId}"`}], warnings: [], project: null, topLevelIds: [], created: {}};
         }
         position = {x: old.x || 0, y: old.y || 0};
-        for (const id of collectTree(target.blocks, options.scriptId)) delete target.blocks[id];
+        removeTree(target, options.scriptId);
     }
 
     const result = compile(text, contextFromProject(next, targetName), {...position, idGenerator: options.idGenerator});
@@ -106,6 +122,7 @@ export const writeScripts = (project, targetName, text, options = {}) => {
         return {ok: false, errors: result.errors, warnings: result.warnings, project: null, topLevelIds: [], created: result.created};
     }
     Object.assign(target.blocks, result.blocks);
+    target.comments = {...(target.comments || {}), ...result.comments};
     stage.variables = stage.variables || {};
     stage.lists = stage.lists || {};
     stage.broadcasts = stage.broadcasts || {};
@@ -121,6 +138,6 @@ export const deleteScript = (project, targetName, scriptId) => {
     const next = clone(project);
     const target = findTarget(next, targetName);
     if (!target.blocks || !target.blocks[scriptId]) throw new Error(`no script with id "${scriptId}"`);
-    for (const id of collectTree(target.blocks, scriptId)) delete target.blocks[id];
+    removeTree(target, scriptId);
     return next;
 };

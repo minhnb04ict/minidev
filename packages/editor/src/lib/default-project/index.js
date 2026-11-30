@@ -3,8 +3,8 @@ import projectData, {TERA_A_MD5, TERA_B_MD5} from './project-data';
 /* eslint-disable import/no-unresolved */
 import overrideDefaultProject from '!arraybuffer-loader!./override-default-project.sb3';
 import backdrop from '!raw-loader!./cd21514d0531fdffb22204e0ec5ed84a.svg';
-import costume1 from '!raw-loader!./tera-a.svg';
-import costume2 from '!raw-loader!./tera-b.svg';
+import costume1 from '!arraybuffer-loader!./tera-a.png';
+import costume2 from '!arraybuffer-loader!./tera-b.png';
 /* eslint-enable import/no-unresolved */
 import {TextEncoder} from '../tw-text-encoder';
 
@@ -39,14 +39,14 @@ const defaultProject = translator => {
         data: encoder.encode(backdrop)
     }, {
         id: TERA_A_MD5,
-        assetType: 'ImageVector',
-        dataFormat: 'SVG',
-        data: encoder.encode(costume1)
+        assetType: 'ImageBitmap',
+        dataFormat: 'PNG',
+        data: new Uint8Array(costume1)
     }, {
         id: TERA_B_MD5,
-        assetType: 'ImageVector',
-        dataFormat: 'SVG',
-        data: encoder.encode(costume2)
+        assetType: 'ImageBitmap',
+        dataFormat: 'PNG',
+        data: new Uint8Array(costume2)
     }];
 };
 

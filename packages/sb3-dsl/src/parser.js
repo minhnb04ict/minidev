@@ -184,6 +184,30 @@ const shapeOf = node => {
 };
 
 /**
+ * Splits "move (10) steps // goes right" into code and a trailing comment. "//" counts only outside
+ * brackets and after a space, so text like [http://x] is safe.
+ * @param {string} line
+ * @returns {{code: string, comment: string|null}}
+ */
+export const splitTrailingComment = line => {
+    let depth = 0;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '\\' && line[i + 1]) {
+            i++;
+            continue;
+        }
+        if (ch === '[' || ch === '(') depth++;
+        else if ((ch === ']' || ch === ')') && depth > 0) depth--;
+        else if (depth === 0 && ch === '/' && line[i + 1] === '/' && i > 0 && /\s/.test(line[i - 1])) {
+            const comment = line.slice(i + 2).trim();
+            return {code: line.slice(0, i).trim(), comment: comment || null};
+        }
+    }
+    return {code: line, comment: null};
+};
+
+/**
  * @param {string} text DSL source.
  * @returns {{scripts: Array<object>, errors: Array<{line: number, message: string}>, warnings: Array<object>}}
  */
@@ -209,8 +233,10 @@ export const parse = text => {
     const lines = text.replace(/\r\n?/g, '\n').split('\n');
     lines.forEach((raw, index) => {
         const lineNo = index + 1;
-        const line = raw.trim();
-        if (line.startsWith('//')) return;
+        const trimmed = raw.trim();
+        if (trimmed.startsWith('//')) return;
+        // A trailing "// ..." explains the block: it becomes a Scratch comment on that block.
+        const {code: line, comment} = splitTrailingComment(trimmed);
         if (line === '') {
             // A blank line ends a script, unless a C block is still open.
             if (script && !frames.length) closeScript(lineNo);
@@ -243,6 +269,7 @@ export const parse = text => {
         let node;
         try {
             node = new Parser(lineNo).statement(line);
+            if (comment) node.comment = comment;
         } catch (e) {
             if (!(e instanceof ParseError)) throw e;
             errors.push({line: e.line, message: e.message});

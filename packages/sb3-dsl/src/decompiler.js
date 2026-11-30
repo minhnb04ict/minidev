@@ -12,10 +12,19 @@ const LOWERCASE_FIELDS = new Set(['EFFECT', 'WHENGREATERTHANMENU', 'CURRENTMENU'
 const escapeText = s => String(s).replace(/\\/g, '\\\\').replace(/]/g, '\\]');
 const isNumeric = s => /^-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(String(s).trim());
 
+const oneLine = text => String(text).replace(/\s*\n\s*/g, ' ').trim();
+
 class Decompiler {
-    constructor (blocks) {
+    constructor (blocks, comments = {}) {
         this.blocks = blocks;
+        this.comments = comments;
         this.supported = true;
+    }
+
+    /** " // text" for a block with a comment (written back as a trailing comment). */
+    commentOf (block) {
+        const comment = block.comment && this.comments[block.comment];
+        return comment && comment.text ? ` // ${oneLine(comment.text)}` : '';
     }
 
     unsupported (opcode) {
@@ -115,7 +124,7 @@ class Decompiler {
             } else if (def.shape === 'reporter' || def.shape === 'boolean') {
                 lines.push(`${pad}${this.expression(current)}`);
             } else {
-                lines.push(pad + this.fill(def, block));
+                lines.push(pad + this.fill(def, block) + this.commentOf(block));
                 if (def.shape === 'c' || def.shape === 'c-cap') {
                     const sub = block.inputs.SUBSTACK;
                     if (sub && sub[1]) this.stack(sub[1], depth + 1, lines);
@@ -137,7 +146,7 @@ class Decompiler {
  * @returns {Array<{id: string, text: string, x: number, y: number, supported: boolean}>}
  *   Scripts in reading order (top to bottom, then left to right).
  */
-export const decompile = blocks => {
+export const decompile = (blocks, comments = {}) => {
     const scripts = [];
     for (const [id, block] of Object.entries(blocks)) {
         // Loose variable reporters are stored as arrays: [12, name, id, x, y].
@@ -146,7 +155,7 @@ export const decompile = blocks => {
             continue;
         }
         if (!block.topLevel || block.shadow) continue;
-        const d = new Decompiler(blocks);
+        const d = new Decompiler(blocks, comments);
         const lines = [];
         d.stack(id, 0, lines);
         scripts.push({id, text: lines.join('\n'), x: block.x || 0, y: block.y || 0, supported: d.supported});
@@ -156,4 +165,4 @@ export const decompile = blocks => {
 };
 
 /** All scripts of a target as one DSL text (scripts separated by blank lines). */
-export const decompileToText = blocks => decompile(blocks).map(s => s.text).join('\n\n');
+export const decompileToText = (blocks, comments) => decompile(blocks, comments).map(s => s.text).join('\n\n');

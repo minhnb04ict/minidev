@@ -28,5 +28,5 @@ dependencies only and are not shipped in the web app or the desktop app.
 
 ## Assets
 
-- `assets/brand/logo.svg`, the generated icons and the default sprite TeRa, the tech bunny
+- `assets/brand/logo.svg`, the generated icons and the default sprite TeRa (bunny-hood girl, PNG frames drawn with an image model from MiniDev's own design sheet)
   (`packages/editor/src/lib/default-project/tera-*.svg`) are original MiniDev artwork.

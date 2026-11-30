@@ -11,7 +11,7 @@ const md5 = file => createHash('md5').update(fs.readFileSync(path.join(dir, file
 const source = fs.readFileSync(path.join(dir, 'project-data.js'), 'utf8');
 const declared = name => (source.match(new RegExp(`${name} = '([0-9a-f]{32})'`)) || [])[1];
 
-test('TeRa costume hashes in project-data.js match the SVG files', () => {
-    assert.equal(declared('TERA_A_MD5'), md5('tera-a.svg'));
-    assert.equal(declared('TERA_B_MD5'), md5('tera-b.svg'));
+test('TeRa costume hashes in project-data.js match the PNG files', () => {
+    assert.equal(declared('TERA_A_MD5'), md5('tera-a.png'));
+    assert.equal(declared('TERA_B_MD5'), md5('tera-b.png'));
 });

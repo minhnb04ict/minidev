@@ -8,7 +8,7 @@ import bindAll from 'lodash.bindall';
 import classNames from 'classnames';
 import {connect} from 'react-redux';
 import {injectIntl, intlShape} from 'react-intl';
-import {AgentSession} from '@minidev/agent';
+import {AgentSession, buildPreview} from '@minidev/agent';
 import {getPreset} from '@minidev/ai-providers';
 import {getIsShowingProject} from '../../reducers/project-state';
 import {setStageSize} from '../../reducers/stage-size';
@@ -27,6 +27,20 @@ import logo from '../../lib/minidev/logo.svg';
 import {PANEL, clampPanelWidth, planLayout} from '../../lib/minidev/ai/panel-layout';
 
 const OPEN_KEY = 'minidev:ai-panel-open';
+
+const GHOST_CSS = `
+/* MiniDev preview of Devi's changes in the blocks area (scratch-blocks SVG, so global names). */
+.minidev-ghost-new { opacity: 0.55; }
+.minidev-ghost-new .blocklyPath { stroke: #7c5cff !important; stroke-width: 2px !important; stroke-dasharray: 6 4; }
+.minidev-ghost-old .blocklyPath { stroke: #e5484d !important; stroke-width: 3px !important; }
+`;
+const addGhostStyle = () => {
+    if (document.getElementById('minidev-ghost-style')) return;
+    const style = document.createElement('style');
+    style.id = 'minidev-ghost-style';
+    style.textContent = GHOST_CSS;
+    document.head.appendChild(style);
+};
 const WIDTH_KEY = 'minidev:ai-panel-width';
 
 const readWidth = () => {
@@ -55,8 +69,11 @@ class MiniDevAssistant extends React.Component {
             'handleToggle', 'handleOpenSettings', 'handleBack', 'handleSaved', 'handleInput', 'handleKeyDown',
             'handleSend', 'handleStop', 'handleAccept', 'handleReject', 'handleUndo', 'handleEvent',
             'handlePinInput', 'handleUnlock', 'setListRef', 'handleResize', 'handleResizeStart', 'handleResizeMove',
-            'handleResizeEnd', 'handleResizeKey', 'handleResizeReset'
+            'handleResizeEnd', 'handleResizeKey', 'handleResizeReset', 'handleWorkspaceUpdate', 'handleTestRun',
+            'handleTestStop', 'handleViewSprite'
         ]);
+        // The preview of Devi's waiting changes ({state, marks, sprites}), shown in the blocks area.
+        this.preview = null;
         this.applying = false;
         this.host = createVmHost(props.vm, {onApplying: busy => {
             this.applying = busy;
@@ -86,6 +103,8 @@ class MiniDevAssistant extends React.Component {
         };
     }
     componentDidMount () {
+        addGhostStyle();
+        this.props.vm.on('workspaceUpdate', this.handleWorkspaceUpdate);
         this.refreshKey();
         const first = this.plan({mayChangeStage: true});
         // On small screens the panel would cover the blocks: start closed there.
@@ -185,6 +204,8 @@ class MiniDevAssistant extends React.Component {
     }
     componentWillUnmount () {
         window.removeEventListener('resize', this.handleResize);
+        this.props.vm.off('workspaceUpdate', this.handleWorkspaceUpdate);
+        clearTimeout(this.ghostTimer);
         cancelAnimationFrame(this.relayoutFrame);
         clearInterval(this.clock);
         clearInterval(this.waitTimer);
@@ -306,20 +327,23 @@ class MiniDevAssistant extends React.Component {
         this.startClock();
         this.abort = new AbortController();
         try {
+            // A new request drops the waiting changes: put the project back as it was.
+            await this.leavePreview(true);
             const session = await this.getSession();
             const result = await session.send(text, {signal: this.abort.signal});
             if (result.stopped === 'max_steps') this.addItem('ai', {text: result.text});
             if (result.stopped === 'cancelled') this.addItem('notice', {text: intl.formatMessage(messages.stopped)});
             if (result.question) this.addItem('ai', {text: result.question});
             if (result.modified) {
-                const lines = describeChanges(intl, result.changes);
+                const lines = describeChanges(intl, result.changes, result.scriptLog);
                 const select = firstChangedSprite(result.changes);
                 if (session.mode === 'auto') {
                     this.selectSprite(select);
                     this.addItem('changes', {lines, applied: true, issues: result.issues.length > 0});
                     this.setState({canUndo: true});
                 } else {
-                    this.setState({pending: {lines, select, issues: result.issues.length > 0}});
+                    this.setState({pending: {lines, select, issues: result.issues.length > 0, testing: false}});
+                    await this.showPreview(select);
                 }
             }
         } catch (e) {
@@ -346,6 +370,9 @@ class MiniDevAssistant extends React.Component {
         const {pending} = this.state;
         if (!this.session || !pending) return;
         try {
+            if (pending.testing) this.props.vm.stopAll();
+            this.preview = null;
+            this.restoreZoom();
             await this.session.accept();
             this.selectSprite(pending.select);
             this.setState(state => ({
@@ -357,12 +384,107 @@ class MiniDevAssistant extends React.Component {
             this.addItem('error', {text: describeError(this.props.intl, e)});
         }
     }
-    handleReject () {
+    async handleReject () {
+        await this.leavePreview(true);
         if (this.session) this.session.reject();
         this.setState(state => ({
             pending: null,
             items: [...state.items, item('notice', {text: this.props.intl.formatMessage(messages.rejected)})]
         }));
+    }
+    /** Texts of the labels shown next to scripts in the preview. */
+    previewTexts () {
+        const {intl} = this.props;
+        return {
+            newScript: intl.formatMessage(messages.previewNew),
+            replacing: intl.formatMessage(messages.previewReplacing),
+            replaced: intl.formatMessage(messages.previewReplaced),
+            removed: intl.formatMessage(messages.previewRemoved)
+        };
+    }
+    /** Shows Devi's waiting changes in the blocks area: new scripts faded, replaced/removed ones outlined. */
+    async showPreview (select) {
+        const session = this.session;
+        if (!session || !session.pendingDraft) return;
+        this.preview = buildPreview({
+            before: session.pendingBefore,
+            draft: session.pendingDraft,
+            scriptLog: session.pendingScriptLog,
+            texts: this.previewTexts()
+        });
+        this.setState(state => ({pending: {...state.pending, sprites: this.preview.sprites}}));
+        await this.host.setProject(this.preview.state, {select: this.preview.sprites[0] || select});
+        this.scheduleGhosts();
+    }
+    /** Puts the project back as it was before the preview (restore) or just forgets the preview. */
+    /** Gives the child's zoom back after a preview. */
+    restoreZoom () {
+        const blocks = window.ScratchBlocks;
+        const workspace = blocks && blocks.getMainWorkspace && blocks.getMainWorkspace();
+        if (workspace && this.savedScale !== undefined && workspace.setScale) workspace.setScale(this.savedScale);
+        this.savedScale = undefined;
+        this.zoomedSprites = null;
+    }
+    async leavePreview (restore) {
+        const before = this.session && this.session.pendingBefore;
+        const wasShowing = !!this.preview;
+        this.preview = null;
+        this.restoreZoom();
+        if (this.state.pending && this.state.pending.testing) this.props.vm.stopAll();
+        if (restore && wasShowing && before) await this.host.setProject(before);
+    }
+    handleWorkspaceUpdate () {
+        if (this.preview) this.scheduleGhosts();
+    }
+    scheduleGhosts () {
+        clearTimeout(this.ghostTimer);
+        // After the editor has drawn the blocks of the sprite.
+        this.ghostTimer = setTimeout(() => this.applyGhosts(), 80);
+    }
+    applyGhosts () {
+        const blocks = window.ScratchBlocks;
+        const workspace = blocks && blocks.getMainWorkspace && blocks.getMainWorkspace();
+        const target = this.props.vm.editingTarget;
+        // While trying Devi's version, the blocks look normal.
+        if (!workspace || !target || !this.preview || (this.state.pending && this.state.pending.testing)) return;
+        const name = target.isStage ? 'Stage' : target.getName();
+        const marks = this.preview.marks[name];
+        if (!marks) return;
+        // Show old and new scripts together: zoom to fit once per sprite (the child's zoom comes back after).
+        this.zoomedSprites = this.zoomedSprites || new Set();
+        if (!this.zoomedSprites.has(name) && workspace.zoomToFit) {
+            if (this.savedScale === undefined) this.savedScale = workspace.scale;
+            this.zoomedSprites.add(name);
+            workspace.zoomToFit();
+        }
+        for (const [ids, className] of [[marks.added, 'minidev-ghost-new'], [marks.old, 'minidev-ghost-old']]) {
+            for (const id of ids) {
+                const block = workspace.getBlockById(id);
+                const svg = block && block.getSvgRoot && block.getSvgRoot();
+                if (svg) svg.classList.add(className);
+            }
+        }
+    }
+    /** Runs Devi's version (without the old scripts and labels) on the stage, to try it before deciding. */
+    async handleTestRun () {
+        const session = this.session;
+        if (!session || !session.pendingDraft) return;
+        const target = this.props.vm.editingTarget;
+        this.setState(state => ({pending: {...state.pending, testing: true}}));
+        await this.host.setProject(session.pendingDraft, {select: target && (target.isStage ? 'Stage' : target.getName())});
+        this.props.vm.greenFlag();
+    }
+    async handleTestStop () {
+        this.props.vm.stopAll();
+        const target = this.props.vm.editingTarget;
+        this.setState(state => ({pending: {...state.pending, testing: false}}));
+        if (this.preview) {
+            await this.host.setProject(this.preview.state, {select: target && (target.isStage ? 'Stage' : target.getName())});
+            this.scheduleGhosts();
+        }
+    }
+    handleViewSprite (e) {
+        this.selectSprite(e.currentTarget.dataset.sprite);
     }
     async handleUndo () {
         if (!this.session) return;
@@ -480,10 +602,45 @@ class MiniDevAssistant extends React.Component {
                     )}
                 </div>
                 {pending && (
-                    <div className={styles.pending}>
+                    <div
+                        className={styles.pending}
+                        data-minidev="assistant-pending"
+                    >
                         <strong>{intl.formatMessage(messages.changesTitle)}</strong>
                         <ul>{pending.lines.map((line, i) => <li key={i}>{line}</li>)}</ul>
                         {pending.issues && <p className={styles.warning}>{intl.formatMessage(messages.issues)}</p>}
+                        <p className={styles.legend}>
+                            <span className={styles.legendNew}>{intl.formatMessage(messages.legendNew)}</span>
+                            <span className={styles.legendOld}>{intl.formatMessage(messages.legendOld)}</span>
+                        </p>
+                        <p className={styles.note}>{intl.formatMessage(pending.testing ? messages.previewTesting : messages.previewBanner)}</p>
+                        {pending.sprites && pending.sprites.length > 1 && (
+                            <div className={styles.spriteButtons}>
+                                {pending.sprites.map(sprite => (
+                                    <button
+                                        key={sprite}
+                                        className={styles.linkButton}
+                                        data-sprite={sprite}
+                                        onClick={this.handleViewSprite}
+                                    >{intl.formatMessage(messages.viewSprite, {sprite})}</button>
+                                ))}
+                            </div>
+                        )}
+                        <div className={styles.buttons}>
+                            {pending.testing ? (
+                                <button
+                                    className={styles.secondaryButton}
+                                    onClick={this.handleTestStop}
+                                    data-minidev="assistant-test-stop"
+                                >{intl.formatMessage(messages.testStop)}</button>
+                            ) : (
+                                <button
+                                    className={styles.secondaryButton}
+                                    onClick={this.handleTestRun}
+                                    data-minidev="assistant-test-run"
+                                >{intl.formatMessage(messages.testRun)}</button>
+                            )}
+                        </div>
                         <div className={styles.buttons}>
                             <button
                                 className={styles.secondaryButton}

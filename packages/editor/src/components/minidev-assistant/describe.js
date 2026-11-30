@@ -40,14 +40,29 @@ export const describeTool = (intl, name, args = {}) => {
     }
 };
 
-/** One line per kind of change, from diffProjects(). */
-export const describeChanges = (intl, changes) => {
+/**
+ * One line per kind of change, from diffProjects(); scriptLog (from the agent) tells which new scripts
+ * replace old ones, so they read "replaced" instead of "added" + "removed".
+ */
+export const describeChanges = (intl, changes, scriptLog = []) => {
     if (!changes) return [];
     const lines = [];
+    const replacedOld = new Set(scriptLog.filter(e => e.type === 'replaced').map(e => e.oldId));
+    const replacingNew = new Set(scriptLog.filter(e => e.type === 'replaced').flatMap(e => e.ids || []));
+    const replacedPerSprite = new Map();
+    for (const e of scriptLog) {
+        if (e.type === 'replaced' && changes.scripts.some(s => s.id === e.oldId && s.change === 'removed')) {
+            replacedPerSprite.set(e.sprite, (replacedPerSprite.get(e.sprite) || 0) + 1);
+        }
+    }
     for (const name of changes.sprites.added) lines.push(intl.formatMessage(messages.changeSprite, {name}));
     for (const name of changes.sprites.removed) lines.push(intl.formatMessage(messages.changeRemovedSprite, {name}));
     const counts = new Map();
+    for (const [sprite, count] of replacedPerSprite) {
+        lines.push(intl.formatMessage(messages.changeReplaced, {count, sprite: sprite === 'Stage' ? stageName(intl) : sprite}));
+    }
     for (const s of changes.scripts) {
+        if ((s.change === 'removed' && replacedOld.has(s.id)) || (s.change === 'added' && replacingNew.has(s.id))) continue;
         const key = `${s.change}|${s.sprite}`;
         counts.set(key, (counts.get(key) || 0) + 1);
     }

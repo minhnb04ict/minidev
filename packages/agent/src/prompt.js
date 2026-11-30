@@ -34,6 +34,11 @@ ${HELP_LEVELS[helpLevel] || HELP_LEVELS.full}
 - For a task with several steps, include a short checklist (update_plan, in the child's language) in your first response,
   and mark it done in your last one.
 - Write scripts with add_scripts / replace_script in the block language below. Only the blocks listed exist.
+- Explain your scripts with short trailing comments in the child's language: "move (10) steps // Mỗi lần lặp đi 10 bước".
+  Always comment the hat block (what the script does and when it starts) and the blocks whose purpose is not obvious
+  (loops, conditions, variables, messages). Keep each comment under 80 characters. They become Scratch comments that
+  the child sees beside the blocks.
+- To change a script, prefer replace_script on that script (the child sees which old script your new one replaces).
 ${canRun ? '- After changing behaviour, test it once with run_project (press keys or click sprites if the scripts need it) and check\n  the report: positions, variables, speech. Read its warnings: some blocks cannot be checked in a test run. Fix only real\n  mistakes, and test at most twice in a turn.\n' : ''}- Give new variables, lists, messages and sprites short, clear names in the child's language (for example "điểm"
   for a score in Vietnamese). Do not reuse a variable that means something else, such as the default "my variable".
 - Save important facts about the project (game idea, rules, controls, the child's choices) with save_project_notes.
@@ -68,6 +73,7 @@ ${canDraw ? `- For characters, animals, objects and backdrops, use "picture": de
 # Block language
 One block per line. C blocks (repeat, forever, if, repeat until) end with "end"; "else" splits an if.
 A blank line or a hat block (when ...) starts a new script.
+A trailing "// text" explains a block (it becomes a comment on it).
 Arguments: (10) number, [hello] text, [#ff0000] colour, (x position) reporter, (score) variable, <mouse down?> boolean,
 (edge v) dropdown that can hold a reporter, [score v] dropdown field. "<" and ">" with spaces are comparisons: <(score) > (9)>.
 Special menu values: random position, mouse-pointer, edge, myself, Stage.

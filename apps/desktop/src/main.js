@@ -77,7 +77,9 @@ const createWindow = () => {
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
-            preload: path.join(__dirname, 'preload.js')
+            preload: path.join(__dirname, 'preload.js'),
+            // Automated checks take screenshots of a window that is not focused: keep it painting.
+            backgroundThrottling: !Object.keys(process.env).some(k => /^MINIDEV_(E2E|SMOKE)/.test(k))
         }
     });
 
@@ -96,6 +98,25 @@ const createWindow = () => {
 
     win.loadURL(`${APP_ORIGIN}/editor.html`);
     if (process.env.MINIDEV_SMOKE_TEST) runSmokeTest(win, process.env.MINIDEV_SMOKE_TEST);
+    if (process.env.MINIDEV_E2E_PREVIEW) {
+        // Local check of the preview of Devi's changes (needs a key): MINIDEV_E2E_PREVIEW=agnes
+        win.webContents.once('did-finish-load', async () => {
+            const {runPreviewE2E} = require('./e2e');
+            const provider = process.env.MINIDEV_E2E_PREVIEW;
+            const rows = await runPreviewE2E(win, {
+                provider,
+                apiKey: (provider === 'agnes' ? (process.env.AGNES_API_KEY || process.env.Agnes_API_KEY) : process.env.GEMINI_API_KEY) || '',
+                shots: process.env.MINIDEV_E2E_SHOTS || '.',
+                prompts: [
+                    'Khi bấm cờ xanh, cho TeRa đi qua lại trên sân khấu, chạm cạnh thì quay lại. Thêm một đoạn: khi bấm vào TeRa thì TeRa nói Xin chào.',
+                    'Sửa đoạn đi qua lại: cho TeRa đi nhanh gấp đôi và đổi trang phục mỗi bước để trông như đang đi bộ. Giữ nguyên đoạn nói Xin chào.'
+                ]
+            });
+            // eslint-disable-next-line no-console
+            for (const row of rows) console.log(`PREVIEW ${JSON.stringify(row)}`);
+            app.exit(0);
+        });
+    }
     if (process.env.MINIDEV_E2E_COSTUME) {
         // Local check of Devi in the Costumes tab (needs a picture provider key): MINIDEV_E2E_COSTUME=agnes
         win.webContents.once('did-finish-load', async () => {

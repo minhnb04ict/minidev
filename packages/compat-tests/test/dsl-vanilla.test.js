@@ -112,3 +112,15 @@ pen up`);
     const vm = await runInVanilla(base, result.project);
     assert.equal(getSprite(vm, 'Mèo').x, 50);
 });
+
+test('scripts with explanation comments open in vanilla Scratch with the comments on their blocks', async () => {
+    const base = await emptyProject();
+    const result = writeScripts(base.json, 'Mèo', 'when flag clicked // Bắt đầu\nmove (10) steps // Đi 10 bước');
+    assert.deepEqual(result.errors, []);
+    const vm = await runInVanilla(base, result.project, 5);
+    const cat = vm.runtime.getSpriteTargetByName('Mèo');
+    const texts = Object.values(cat.comments).map(c => c.text).sort();
+    assert.deepEqual(texts, ['Bắt đầu', 'Đi 10 bước']);
+    assert.ok(Object.values(cat.comments).every(c => cat.blocks.getBlock(c.blockId)), 'each comment is on a block');
+    assert.equal(cat.x, 10);
+});
