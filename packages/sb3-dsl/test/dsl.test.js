@@ -179,11 +179,13 @@ test('sprite-only blocks are rejected on the Stage', () => {
     assert.match(r.errors[0].message, /only works in a sprite/);
 });
 
-test('missing "end" is closed with a warning; stray "end" and code after caps are errors', () => {
+test('missing and extra "end" are fixed with a warning; code after caps is an error', () => {
     const warn = compile('when flag clicked\nforever\nmove (1) steps', {}, {idGenerator: ids});
     assert.equal(warn.ok, true);
     assert.equal(warn.warnings.length, 1);
-    assert.equal(compile('end', {}, {idGenerator: ids}).ok, false);
+    const extra = compile('when flag clicked\nmove (1) steps\nend', {}, {idGenerator: ids});
+    assert.equal(extra.ok, true);
+    assert.deepEqual(extra.warnings.map(w => w.fixed), [true]);
     assert.equal(compile('when flag clicked\nstop [all v]\nmove (1) steps', {}, {idGenerator: ids}).ok, false);
     assert.equal(compile('when flag clicked\nstop [other scripts in sprite v]\nmove (1) steps', {}, {idGenerator: ids}).ok, true);
 });

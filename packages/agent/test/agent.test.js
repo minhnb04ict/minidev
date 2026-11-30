@@ -237,7 +237,7 @@ test('when the conversation grows, old turns are shrunk and then summarized by t
     const steps = [];
     for (let i = 0; i < 4; i++) {
         steps.push({toolCalls: [call('get_project_map', {}, `c${i}`)]});
-        steps.push({text: `done ${i}`});
+        steps.push({text: `ok ${i}`});
     }
     const provider = scriptedProvider(steps);
     const helper = [];

@@ -30,6 +30,21 @@ see [DSL.md](DSL.md); for providers and models, `packages/ai-providers/src/prese
 
 Hint mode (`helpLevel: 'hint'`) offers only the tools that do not change the project.
 
+## Few AI calls per request
+
+Free plans allow only a few requests a day, so a turn aims at ONE model call:
+- **Reply with the work:** `add_scripts` / `replace_script` take an optional `reply` (the message to the child).
+  When every tool call of a response worked, with no warnings and no test run, the turn ends there.
+- **Slips fixed on the fly** (no round trip): `if <...>` without `then`, an extra `end`, `-(x)`, `((x))`, a variable
+  written as `[score v]` in a number slot, a menu choice written as `(wave)`, bare numbers `(0 - (x))`, and natural
+  phrasings (`set direction to`, `when key (space v) pressed`, `wait (0.3)`). Each is reported as `fixed` once.
+- **Scripts in the request:** a small project's scripts (with ids) come with the child's message, so no `read_scripts` step.
+- **No bookkeeping-only steps:** plans only for big tasks and always together with work; notes only for bigger projects.
+- **Argument names** models use by mistake (`script`, `target`...) are accepted; temperature 0.2 for steadier code.
+- **Safety nets:** if a turn changed nothing but the model says "done", or its code was refused and it only answered in
+  words, it is reminded once.
+- Measured with `npm run bench:agent -w @minidev/compat-tests -- agnes <label>` (10 typical requests, see `bench/`).
+
 ## Memory
 
 | Layer | Where |

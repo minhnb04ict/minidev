@@ -8,7 +8,7 @@
  *   request
  * Older turns keep only the request text, so the map is never sent twice.
  */
-import {projectMap} from '@minidev/sb3-dsl';
+import {projectMap, readScripts} from '@minidev/sb3-dsl';
 
 const MAX_CHANGE_TEXT = 600;
 
@@ -37,8 +37,29 @@ const LANGUAGE_NAMES = {vi: 'Vietnamese', en: 'English'};
  * @param {string} [language] 'vi' or 'en': a reminder of the answer language is added
  * @returns {string}
  */
+const SCRIPTS_INLINE_LIMIT = 3000;
+
+/** All scripts as text with their ids when they are short, else null (the model uses read_scripts). */
+export const smallProjectScripts = json => {
+    const parts = [];
+    let size = 0;
+    for (const target of json.targets) {
+        const name = target.isStage ? 'Stage' : target.name;
+        const scripts = readScripts(json, name);
+        if (!scripts.length) continue;
+        const text = scripts.map(sc => `[script id "${sc.id}"]\n${sc.text}`).join('\n\n');
+        size += text.length;
+        if (size > SCRIPTS_INLINE_LIMIT) return null;
+        parts.push(`## ${name}\n${text}`);
+    }
+    return parts.length ? parts.join('\n\n') : null;
+};
+
 export const buildTurnMessage = (state, diff, notes, request, language) => {
     const parts = [`<project>\n${projectMap(state.json)}\n</project>`];
+    // A small project's scripts come with the request, so the model need not spend a step reading them.
+    const scripts = smallProjectScripts(state.json);
+    if (scripts) parts.push(`<scripts>\n${scripts}\n</scripts>`);
     const changes = describeChanges(diff);
     if (changes) parts.push(`<child_changes>\nThe child changed these by hand since your last turn:\n${changes}\n</child_changes>`);
     if (notes) parts.push(`<notes>\n${notes}\n</notes>`);

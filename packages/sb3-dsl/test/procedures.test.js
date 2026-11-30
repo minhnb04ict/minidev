@@ -153,6 +153,8 @@ test('bare numbers are read as number slots (a common AI slip); a missing bracke
     assert.equal(byOpcode(ok.blocks, 'sensing_dayssince2000').length, 1, '"2000" stays part of the block name');
     const call = byOpcode(ok.blocks, 'procedures_call')[0][1];
     assert.deepEqual(Object.values(call.inputs)[0], [1, [10, '50']]);
-    const bad = compile('when flag clicked\nchange y by (-1) * (3)');
+    // Without its own brackets the expression is wrapped (a fix); when that cannot work, the hint explains.
+    assert.equal(compile('when flag clicked\nchange y by (-1) * (3)').ok, true);
+    const bad = compile('when flag clicked\nmove (2) + (3) steps');
     assert.match(bad.errors[0].message, /Put an expression in its own brackets/);
 });

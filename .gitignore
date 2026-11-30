@@ -18,3 +18,4 @@ apps/desktop/release/
 
 # Compatibility test output
 packages/compat-tests/output/
+packages/compat-tests/bench/results/

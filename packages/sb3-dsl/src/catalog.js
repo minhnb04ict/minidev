@@ -107,7 +107,7 @@ export const BLOCKS = [
     B('motion_glidesecstoxy', 'stack', ['glide %SECS secs to x: %X y: %Y', 'glide %SECS seconds to x: %X y: %Y'], {
         SECS: num(1), X: num(0), Y: num(0)
     }),
-    B('motion_pointindirection', 'stack', 'point in direction %DIRECTION', {DIRECTION: angle(90)}),
+    B('motion_pointindirection', 'stack', ['point in direction %DIRECTION', 'set direction to %DIRECTION'], {DIRECTION: angle(90)}),
     B('motion_pointtowards', 'stack', 'point towards %TOWARDS', {
         TOWARDS: menu('motion_pointtowards_menu', 'TOWARDS', {refs: ['sprites'], special: ['_mouse_'], def: '_mouse_'})
     }),
@@ -183,7 +183,7 @@ export const BLOCKS = [
 
     // ---------------- Events ----------------
     B('event_whenflagclicked', 'hat', ['when flag clicked', 'when green flag clicked']),
-    B('event_whenkeypressed', 'hat', 'when %KEY_OPTION key pressed', {KEY_OPTION: field(KEYS)}),
+    B('event_whenkeypressed', 'hat', ['when %KEY_OPTION key pressed', 'when key %KEY_OPTION pressed'], {KEY_OPTION: field(KEYS)}),
     B('event_whenthisspriteclicked', 'hat', 'when this sprite clicked'),
     B('event_whenstageclicked', 'hat', 'when stage clicked'),
     B('event_whenbackdropswitchesto', 'hat', 'when backdrop switches to %BACKDROP', {
@@ -202,7 +202,7 @@ export const BLOCKS = [
     B('event_broadcastandwait', 'stack', 'broadcast %BROADCAST_INPUT and wait', {BROADCAST_INPUT: broadcastInput()}),
 
     // ---------------- Control ----------------
-    B('control_wait', 'stack', ['wait %DURATION seconds', 'wait %DURATION secs'], {DURATION: positive(1)}),
+    B('control_wait', 'stack', ['wait %DURATION seconds', 'wait %DURATION secs', 'wait %DURATION'], {DURATION: positive(1)}),
     B('control_repeat', 'c', 'repeat %TIMES', {TIMES: whole(10), SUBSTACK: substack()}),
     B('control_forever', 'c-cap', 'forever', {SUBSTACK: substack()}),
     B('control_if', 'c', 'if %CONDITION then', {CONDITION: bool(), SUBSTACK: substack()}),

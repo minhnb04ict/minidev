@@ -369,3 +369,15 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - scratch-blocks (bản TypeScript, 28/11/2026) định nghĩa 171 khối. Câu chữ DSL khớp 112/112 khối có câu chữ chính thức (5 khác biệt chỉ là biểu tượng ↻ ↺ cờ %).
 - 43 khối "thiếu": 23 đã có sẵn (menu, khối bóng, số/chữ/màu, khối tự tạo, tham số, biến); 9 khối Scratch 2 không làm gì trong Scratch 3 (scroll, stretch, hide all sprites, user id, align scene...) — **không thêm** vì AI dùng sẽ gây lỗi ngầm; 2 khối VM không chạy được (`data_listindexall/random`) — không thêm.
 - **Thêm 9 khối** chạy thật trong scratch-vm chính thức nhưng bị Scratch ẩn khỏi hộp khối: `while`, `for each`, `all at once`, `counter` / `increment counter` / `clear counter`, `when this sprite touches`, `loud?`, `online?`. Danh mục: 137 khối. Bảng tra cho AI xếp chúng vào mục "Extra blocks" và dặn ưu tiên khối thường. Hộp khối MiniDev cũng hiện chúng để bé tìm được khối Devi dùng. Compat test chạy chúng trên scratch-vm gốc.
+
+**2026-11-30 (5): giảm số lần gọi AI — đo bằng bộ 10 yêu cầu mẫu (Agnes, miễn phí)**
+| | Trước | Sau (trung bình 2 lần đo) |
+|---|---|---|
+| Đúng | 9/10 | **10/10** (cả 2 lần) |
+| Lần gọi AI / yêu cầu | 3,7 | **2,05** |
+| Thời gian / yêu cầu | 25,8 s | **17 s** |
+| Lỗi công cụ / 10 yêu cầu | 10 | **3,5** |
+- Trả lời luôn khi làm việc (`reply`): code đúng, không cảnh báo thì kết thúc lượt, không gọi thêm.
+- Tự sửa lỗi vặt không cần hỏi lại AI: thiếu `then`, thừa `end`, `-(x)`, `((x))`, biến viết `[x v]` trong ô số, lựa chọn viết `(wave)`, số trần, phép tính dính liền `(-1*(x))`, phép tính thiếu ngoặc ngoài, khối/biến nằm trong chữ `[Chào (answer)]` (lỗi ngầm: Scratch sẽ nói nguyên chữ) → `join`; cách viết tự nhiên `set direction to`, `when key (space v) pressed`, `wait (0.3)`.
+- Gửi kèm code của project nhỏ (khỏi bước đọc); không bước nào chỉ để lập kế hoạch/ghi chú; nhận tên tham số viết nhầm; temperature 0,2; nhắc một lần khi AI nói "xong" mà chưa làm gì hoặc code bị từ chối mà chỉ trả lời bằng lời.
+- Bộ đo: `npm run bench:agent -w @minidev/compat-tests -- agnes <nhãn>`.

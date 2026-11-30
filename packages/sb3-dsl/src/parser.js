@@ -58,6 +58,23 @@ const lookup = tokens => {
     return {candidates: TEMPLATE_INDEX.get(tokenKey(loose)) || [], tokens: loose};
 };
 
+/** Text of a token as it was written. */
+const tokenText = t => {
+    if (t.type === 'word') return t.value;
+    if (t.bracket === '[') return `[${t.content.replace(/\\/g, '\\\\').replace(/]/g, '\\]')}${t.dropdown ? '' : ''}]`;
+    return t.bracket === '<' ? `<${t.content}>` : `(${t.content})`;
+};
+
+/** "(-1*(x))" -> "(-1 * (x))": operators glued to their numbers or brackets. */
+const spaceOperators = content => content
+    .replace(/([0-9a-zA-Z)\]])([*/+])/g, '$1 $2')
+    .replace(/([*/+])([0-9a-zA-Z(\[-])/g, '$1 $2')
+    .replace(/([0-9)])-(\()/g, '$1 - $2');
+
+/** Reporters without inputs ("answer", "timer", "x position"...), as written in the DSL. */
+const PLAIN_REPORTERS = new Set(BLOCKS.filter(b => !b.internal && (b.shape === 'reporter') &&
+    !Object.keys(b.args).length).flatMap(b => b.text.map(t => t.toLowerCase())));
+
 const OPERATOR_WORDS = new Set(['+', '-', '*', '/', 'mod', '=', 'and', 'or']);
 /** "change y by (-1) * (height)": an expression that needs its own brackets. */
 const bracketHint = tokens => (tokens.some((t, i) => t.type === 'word' && OPERATOR_WORDS.has(t.value.toLowerCase()) &&
@@ -108,6 +125,10 @@ class Parser {
         this.line = line;
         this.procs = scope.procs || new Map();
         this.params = scope.params || null;
+        // Variable and list names (the project's and those this text creates), to spot "[Hi (score)]".
+        this.names = scope.names || new Set();
+        // Slips fixed on the fly (missing "then", "-(x)"...): reported as warnings with fixed: true.
+        this.repairs = [];
     }
 
     /** An input of the custom block being defined, used as a reporter: (size) or <fast>. */
@@ -125,12 +146,23 @@ class Parser {
         } catch (e) {
             throw new ParseError(e.message, this.line);
         }
+        // "((score))": one pair of brackets too many.
+        if (tokens.length === 1 && tokens[0].type === 'group' && tokens[0].bracket === '(' && !tokens[0].dropdown && tokens[0].content) {
+            this.repairs.push(`extra brackets "((${tokens[0].content}))" were removed`);
+            return this.expression(tokens[0].content, expect);
+        }
         const param = this.param(content);
         if (param) {
             if (expect === 'boolean' && !param.boolean) {
                 throw new ParseError(`"${param.name}" is a number/text input; only a <boolean> input fits a <...> slot`, this.line);
             }
             return param;
+        }
+        // "-(height)" or "- (height)": Scratch has no minus sign block; it is (0) - (height).
+        if (expect !== 'boolean' && tokens.length === 2 && tokens[0].type === 'word' && tokens[0].value === '-' &&
+            tokens[1].type === 'group' && tokens[1].bracket === '(') {
+            this.repairs.push(`"(${content})" was read as "((0) - (${tokens[1].content}))"`);
+            return this.expression(`(0) - (${tokens[1].content})`, expect);
         }
         const shapes = expect === 'boolean' ? ['boolean'] : ['reporter', 'boolean'];
         const found = lookup(tokens);
@@ -141,6 +173,14 @@ class Parser {
             return {type: 'name', name: content.trim()};
         }
         const what = expect === 'boolean' ? 'boolean block' : 'reporter block';
+        const spaced = spaceOperators(content);
+        if (spaced !== content) {
+            try {
+                const result = this.expression(spaced, expect);
+                this.repairs.push(`"(${content})" was read as "(${spaced})"`);
+                return result;
+            } catch (e) { /* not that either: report the original */ }
+        }
         throw new ParseError(unknownBlockMessage(what, content, tokens, shapes) + bracketHint(tokens), this.line);
     }
 
@@ -150,8 +190,13 @@ class Parser {
             if (token.bracket === '<') {
                 return token.content ? this.expression(token.content, 'boolean') : {type: 'empty'};
             }
-            if (token.dropdown) throw new Mismatch(`a dropdown "${token.content}" can't go in a ${kind} slot`);
-            if (token.bracket === '[') return {type: 'literal', value: token.value};
+            if (token.dropdown) {
+                // "[score v]" in a number/text slot: the variable (or list) was meant (the compiler checks the name).
+                // Only when no block fits strictly, so look-alike blocks are still told apart.
+                if (this.lenient) return {type: 'name', name: token.value, dropdown: true};
+                throw new Mismatch(`a dropdown "${token.content}" can't go in a ${kind} slot`);
+            }
+            if (token.bracket === '[') return this.textWithReporters(token.value, kind) || {type: 'literal', value: token.value};
             const content = token.content;
             if (content === '') return {type: 'literal', value: ''};
             if (isNumeric(content)) return {type: 'literal', value: content.trim()};
@@ -180,8 +225,52 @@ class Parser {
         throw new Mismatch(`unsupported argument kind ${kind}`);
     }
 
+    /**
+     * "[Hello (answer)!]": a reporter or variable written inside text, which Scratch would say word for word.
+     * Rewritten as (join [Hello ] (join (answer) [!])). Only for names that really are a variable, an input
+     * of the custom block or a reporter without inputs, so "[Hi (friend)]" stays text.
+     */
+    textWithReporters (value, kind) {
+        if (kind !== 'text' || !/\([^()]+\)/.test(value)) return null;
+        const parts = [];
+        let last = 0;
+        let found = false;
+        for (const m of value.matchAll(/\(([^()]+)\)/g)) {
+            const name = m[1].trim();
+            const known = this.names.has(name) || (this.params && this.params.has(name)) || PLAIN_REPORTERS.has(name.toLowerCase());
+            if (!known) continue;
+            found = true;
+            if (m.index > last) parts.push({text: value.slice(last, m.index)});
+            parts.push({reporter: name});
+            last = m.index + m[0].length;
+        }
+        if (!found) return null;
+        if (last < value.length) parts.push({text: value.slice(last)});
+        const show = p => (p.reporter ? `(${p.reporter})` : `[${p.text.replace(/\\/g, '\\\\').replace(/]/g, '\\]')}]`);
+        const join = list => (list.length === 1 ? show(list[0]) : `(join ${show(list[0])} ${join(list.slice(1))})`);
+        const rewritten = join(parts);
+        this.repairs.push(`"[${value}]" would be said word for word; it was read as ${rewritten}`);
+        return this.expression(rewritten.replace(/^\((.*)\)$/s, '$1'), 'reporter');
+    }
+
     /** Builds a node from the first candidate whose arguments fit. */
     build (candidates, tokens, source) {
+        try {
+            return this.buildStrict(candidates, tokens, source);
+        } catch (e) {
+            if (!(e instanceof ParseError) || this.lenient) throw e;
+            this.lenient = true;
+            try {
+                return this.buildStrict(candidates, tokens, source);
+            } catch (e2) {
+                throw e; // the strict error explains it better
+            } finally {
+                this.lenient = false;
+            }
+        }
+    }
+
+    buildStrict (candidates, tokens, source) {
         let firstError = null;
         for (const {block, parts} of candidates) {
             try {
@@ -219,6 +308,12 @@ class Parser {
         const found = lookup(tokens);
         const all = found.candidates;
         const candidates = all.filter(c => statementShapes.includes(c.block.shape));
+        if (!candidates.length && /^if\s/i.test(text) && !/\sthen$/i.test(text)) {
+            // "if <...>" without "then": the most common slip of AI models.
+            const fixed = this.statement(`${text} then`);
+            this.repairs.push(`added the missing "then": "${text} then"`);
+            return fixed;
+        }
         if (!candidates.length) {
             if (this.procs.has(key)) return this.call(this.procs.get(key), tokens, text);
             const looseKey = tokenKey(numbersAsGroups(tokens));
@@ -226,6 +321,8 @@ class Parser {
             if (all.length) {
                 throw new ParseError(`"${text}" is a reporter; it must be put inside another block's slot`, this.line);
             }
+            const wrapped = this.wrapExpression(tokens);
+            if (wrapped) return wrapped;
             let message = unknownBlockMessage('block', text, tokens, statementShapes) + bracketHint(tokens);
             if (this.procs.size) {
                 message += ` Custom blocks of this sprite: ${[...this.procs.values()].map(p => `"${procShown(p)}"`).join(', ')}.`;
@@ -233,6 +330,21 @@ class Parser {
             throw new ParseError(message, this.line);
         }
         return this.build(candidates, found.tokens, text);
+    }
+
+    /** "change y by (a) * (-1)": the expression after the block's words needs its own brackets. */
+    wrapExpression (tokens) {
+        const first = tokens.findIndex(t => t.type === 'group');
+        if (first < 1 || !bracketHint(tokens.slice(first - 1))) return null;
+        const words = tokens.slice(0, first).map(tokenText).join(' ');
+        const rest = tokens.slice(first).map(tokenText).join(' ');
+        try {
+            const node = this.statement(`${words} (${rest})`);
+            this.repairs.push(`"${rest}" needed its own brackets: "${words} (${rest})"`);
+            return node;
+        } catch (e) {
+            return null;
+        }
     }
 
     /** A call to a custom block: its inputs in order, as ARG0, ARG1... */
@@ -308,7 +420,7 @@ export const parse = (text, options = {}) => {
     const currentList = () => (frames.length ? frames[frames.length - 1].list : script.nodes);
     const closeScript = lineNo => {
         if (frames.length) {
-            warnings.push({line: lineNo, message: `missing "end" for "${frames[frames.length - 1].node.opcode}"; closed automatically`});
+            warnings.push({line: lineNo, message: `missing "end" for "${frames[frames.length - 1].node.opcode}"; closed automatically`, fixed: true});
         }
         frames = [];
         script = null;
@@ -324,6 +436,9 @@ export const parse = (text, options = {}) => {
         const key = procKey(p.proccode);
         if (key) procs.set(key, {...p, existing: true});
     }
+    // Names of variables and lists: the project's, and those set/changed/added in this text.
+    const names = new Set(options.names || []);
+    for (const m of text.matchAll(/(?:set|change|add .*? to|for each)\s+\[([^\]]+?)\s+v\]/gi)) names.add(m[1].trim());
     const defined = new Map(); // line number -> proc
     const procedures = [];
     lines.forEach((raw, index) => {
@@ -367,7 +482,8 @@ export const parse = (text, options = {}) => {
         if (broken && (lower === 'end' || lower === 'else')) return;
         if (lower === 'end') {
             if (!frames.length) {
-                errors.push({line: lineNo, message: '"end" without an open C block (repeat, forever, if...)'});
+                // An extra "end" closes nothing: leaving it out changes nothing.
+                warnings.push({line: lineNo, message: 'an extra "end" (nothing to close) was left out', fixed: true});
                 return;
             }
             const frame = frames.pop();
@@ -407,7 +523,9 @@ export const parse = (text, options = {}) => {
                 if (!hat || shapeOf(hat) !== 'hat') return;
                 node = hat;
             } else {
-                node = new Parser(lineNo, {procs, params}).statement(line);
+                const parser = new Parser(lineNo, {procs, params, names});
+                node = parser.statement(line);
+                for (const message of parser.repairs) warnings.push({line: lineNo, message, fixed: true});
             }
             if (comment) node.comment = comment;
         } catch (e) {

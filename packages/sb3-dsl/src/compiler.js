@@ -73,6 +73,8 @@ class Compiler {
         this.created = {variables: [], lists: [], broadcasts: []};
         this.extensions = new Set();
         this.errors = [];
+        // Slips fixed on the fly: {line, message}, reported as warnings with fixed: true.
+        this.repairs = [];
         this.variables = new Map(this.ctx.variables.map(v => [v.name, v]));
         this.lists = new Map(this.ctx.lists.map(v => [v.name, v]));
         this.broadcasts = new Map(this.ctx.broadcasts.map(b => [b.name, b]));
@@ -299,6 +301,7 @@ class Compiler {
         // arg.type === 'name'
         if (this.variables.has(arg.name)) {
             const v = this.variables.get(arg.name);
+            if (arg.dropdown) this.repairs.push({line, message: `"[${arg.name} v]" was read as the variable "(${arg.name})"`});
             return [PRIMITIVE.variable, v.name, v.id];
         }
         if (this.lists.has(arg.name)) {
@@ -336,6 +339,14 @@ class Compiler {
         if (kind === 'substack') {
             if (arg.type === 'substack' && arg.nodes.length) out.inputs[name] = [2, this.emitChain(arg.nodes, id)];
             return;
+        }
+        if (kind === 'menu' && arg.type === 'name' && !this.variables.has(arg.name) && !this.lists.has(arg.name)) {
+            // "(wave)" where "(wave v)" was meant: a menu choice written without " v".
+            try {
+                this.checkMenuValue(spec, arg.name, line);
+                this.repairs.push({line, message: `"(${arg.name})" was read as the menu choice "(${arg.name} v)"`});
+                arg = {type: 'menu', value: arg.name};
+            } catch (e) { /* not a choice either: reported below as an unknown reporter */ }
         }
         if (kind === 'menu') {
             const value = arg.type === 'menu' ? this.checkMenuValue(spec, arg.value, line) : this.defaultMenuValue(spec);
@@ -405,7 +416,10 @@ class Compiler {
  *   blocks: object, topLevelIds: string[], created: object, extensions: string[]}}
  */
 export const compile = (text, ctx = {}, options = {}) => {
-    const parsed = parse(text, {procedures: ctx.procedures || []});
+    const parsed = parse(text, {
+        procedures: ctx.procedures || [],
+        names: [...(ctx.variables || []), ...(ctx.lists || [])].map(v => v.name)
+    });
     const compiler = new Compiler(ctx, options);
     const result = {
         ok: false,
@@ -449,6 +463,7 @@ export const compile = (text, ctx = {}, options = {}) => {
             result.errors.push({line: e.line, message: e.message});
         }
     }
+    result.warnings.push(...compiler.repairs.map(r => ({...r, fixed: true})));
     result.blocks = compiler.blocks;
     result.comments = compiler.comments;
     result.extensions = [...compiler.extensions];

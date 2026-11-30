@@ -9,6 +9,10 @@
  * Every applied change keeps a checkpoint, so undo() can bring the previous project back.
  */
 import {chatWithFallback, AIError} from '@minidev/ai-providers';
+import {normalizeArgs} from './tools.js';
+
+// "Done / I added / I made...": the model says it changed something.
+const CLAIMS_DONE = /(^\s*(xong|đã xong|done)\b|mình (đã |vừa )?(thêm|tạo|làm|viết|sửa|đổi|cho)|\bi('ve| have)? (added|made|created|changed))/iu;
 import {diffProjects, validateProject} from '@minidev/sb3-dsl';
 import {buildSystemPrompt} from './prompt.js';
 import {buildTurnMessage, estimateTokens, shrinkOldTurns, summarizeOldTurns, transcript} from './context.js';
@@ -61,6 +65,8 @@ export class AgentSession {
         this.language = options.language || 'vi';
         this.childAge = options.childAge || '8-12';
         this.pacing = options.pacing !== false;
+        // Low temperature: steadier code, fewer slips to fix (nanobot uses 0.1 too).
+        this.temperature = options.temperature === undefined ? 0.2 : options.temperature;
         this.maxSteps = options.maxSteps || 15;
         this.contextBudget = options.contextBudget || 60000;
         this.reasoning = options.reasoning;
@@ -152,10 +158,16 @@ export class AgentSession {
                 this.emit({type: 'drawing', description, kind});
                 return this.makePicture(description, kind, {signal, reference, role});
             }),
-            emit: event => this.emit(event)
+            emit: event => {
+                if (event.type === 'plan') this.plan = event.items;
+                this.emit(event);
+            }
         };
+        this.plan = null;
 
         let model = null;
+        let nudged = false;
+        let failedWrite = false; // a write this turn was refused (errors in the code)
         let text = '';
         let question;
         let steps = 0;
@@ -173,6 +185,7 @@ export class AgentSession {
                     messages: this.messages,
                     tools: this.tools(),
                     reasoning: this.reasoning,
+                    temperature: this.temperature,
                     signal
                 }, model ? [model] : this.models, {
                     pacing: this.pacing,
@@ -205,12 +218,24 @@ export class AgentSession {
             });
             if (response.text) this.emit({type: 'message', text: response.text});
             if (!response.toolCalls.length) {
+                // A model sometimes says "Done!" without having changed anything: remind it once to really do it.
+                if (!modified && !nudged && (failedWrite || CLAIMS_DONE.test(response.text || ''))) {
+                    nudged = true;
+                    this.messages.push({role: 'user', content: failedWrite ?
+                        '(Your code had errors, so NOTHING was added to the project. Fix the lines listed and call the tool again.)' :
+                        '(You have not changed the project yet: nothing was added. ' +
+                        'If the child asked for a change, make it now with the tools; otherwise just answer.)'});
+                    continue;
+                }
                 text = response.text;
                 break;
             }
 
             const results = [];
             let endTurn = false;
+            // A reply given with the work ends the turn when everything went well: no extra step just to say "done".
+            let reply = '';
+            let clean = true;
             // Pictures take ~10 s each: start all the pictures of this response at once, then apply in order.
             ctx.prefetched = new Map();
             if (ctx.makePicture) {
@@ -224,6 +249,7 @@ export class AgentSession {
             }
             for (const call of response.toolCalls) {
                 ctx.callId = call.id;
+                call.args = normalizeArgs(call.name, call.args);
                 const tool = getTool(call.name);
                 this.emit({type: 'tool_start', name: call.name, args: call.args});
                 let content;
@@ -247,12 +273,23 @@ export class AgentSession {
                     endTurn = true;
                     question = call.args && call.args.question;
                 }
+                if (isError || (content && content.warnings && content.warnings.length) || call.name === 'run_project') clean = false;
+                // Only code the model may write here (not a tool hint mode does not offer).
+                if (isError && tool && tool.modifies && this.tools().some(t => t.name === call.name)) failedWrite = true;
+                if (call.args && typeof call.args.reply === 'string' && call.args.reply.trim()) reply = call.args.reply.trim();
                 this.emit({type: 'tool_end', name: call.name, ok: !isError, result: content});
                 results.push({toolCallId: call.id, name: call.name, content: truncateResult(content), isError});
             }
             this.messages.push({role: 'tool', results});
             if (endTurn) {
                 text = question || '';
+                break;
+            }
+            if (reply && clean) {
+                text = reply;
+                this.messages.push({role: 'assistant', text: reply, toolCalls: []});
+                this.emit({type: 'message', text: reply});
+                if (this.plan) this.emit({type: 'plan', items: this.plan.map(i => ({...i, done: true}))});
                 break;
             }
         }

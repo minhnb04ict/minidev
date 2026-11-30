@@ -94,6 +94,26 @@ const drawing = async ({picture, svg}, kind, ctx, reference, role) => {
 };
 const object = (properties, required = Object.keys(properties)) => ({type: 'object', properties, required});
 
+const REPLY = str('Optional. Your message to the child, in their language. Give it when this finishes the task and you do ' +
+    'not need to see the result: if everything works, the turn ends here (no extra step).');
+
+/**
+ * Models sometimes use other names for arguments ("script" for "code", "target" for "sprite"). Accept the
+ * usual ones instead of spending a whole step on an error.
+ */
+export const normalizeArgs = (name, args) => {
+    const a = {...(args || {})};
+    const pick = (to, from) => {
+        if (a[to] !== undefined) return;
+        const found = from.find(k => a[k] !== undefined);
+        if (found) a[to] = a[found];
+    };
+    pick('sprite', ['target', 'sprite_name', 'spriteName', 'character']);
+    pick('code', ['script', 'scripts', 'blocks', 'text', 'dsl', 'program']);
+    if (name === 'replace_script' || name === 'delete_script') pick('script_id', ['scriptId', 'id']);
+    return a;
+};
+
 /**
  * @typedef {object} ToolContext
  * @property {() => {json: object, assets: object}} getDraft
@@ -126,14 +146,15 @@ export const TOOLS = [
     {
         name: 'add_scripts',
         description: 'Adds new scripts to a sprite (or "Stage"), written in the block language. Existing scripts are kept. Separate scripts with a blank line.',
-        parameters: object({sprite: str('Sprite name, or "Stage"'), code: str('Scripts in the block language')}),
+        parameters: object({sprite: str('Sprite name, or "Stage"'), code: str('Scripts in the block language'), reply: REPLY}, ['sprite', 'code']),
         modifies: true,
         run: ({sprite, code}, ctx) => {
+            if (typeof code !== 'string' || !code.trim()) return {ok: false, error: 'the "code" argument is missing: put the scripts in "code"'};
             const result = writeScripts(ctx.getDraft().json, sprite, code, {mode: 'append'});
             if (!result.ok) return {ok: false, errors: result.errors, hint: 'Fix the lines listed and call add_scripts again.'};
             ctx.setDraft({...ctx.getDraft(), json: result.project});
             if (ctx.log) ctx.log({type: 'added', sprite, ids: result.topLevelIds});
-            return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), warnings: result.warnings};
+            return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), ...splitWarnings(result.warnings)};
         }
     },
     {
@@ -142,16 +163,18 @@ export const TOOLS = [
         parameters: object({
             sprite: str('Sprite name, or "Stage"'),
             script_id: str('The id shown by read_scripts or get_project_map'),
-            code: str('The new script in the block language')
-        }),
+            code: str('The new script in the block language'),
+            reply: REPLY
+        }, ['sprite', 'script_id', 'code']),
         modifies: true,
         run: ({sprite, script_id: scriptId, code}, ctx) => {
+            if (typeof code !== 'string' || !code.trim()) return {ok: false, error: 'the "code" argument is missing: put the new script in "code"'};
             const result = writeScripts(ctx.getDraft().json, sprite, code, {mode: 'replace', scriptId});
             if (!result.ok) return {ok: false, errors: result.errors};
             ctx.setDraft({...ctx.getDraft(), json: result.project});
             // Which old script the new one replaces: shown to the child before accepting.
             if (ctx.log) ctx.log({type: 'replaced', sprite, oldId: scriptId, ids: result.topLevelIds});
-            return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), warnings: result.warnings};
+            return {ok: true, scriptIds: result.topLevelIds, created: summarizeCreated(result.created), ...splitWarnings(result.warnings)};
         }
     },
     {
@@ -283,6 +306,16 @@ export const TOOLS = [
         }
     }
 ];
+
+/** {warnings: to look at, fixed: slips corrected automatically (said once, so the model learns)}. */
+const splitWarnings = (warnings = []) => {
+    const out = {};
+    const open = warnings.filter(w => !w.fixed);
+    const fixed = warnings.filter(w => w.fixed).map(w => `line ${w.line}: ${w.message}`);
+    if (open.length) out.warnings = open;
+    if (fixed.length) out.fixed = fixed;
+    return out;
+};
 
 /**
  * Models do not always follow the schema: accept plain strings and other common field names
