@@ -56,3 +56,10 @@ test('glued operators and an expression without its own brackets are read as mea
     assert.deepEqual(r.errors, []);
     assert.match(decompileToText(r.blocks), /change y by \(\(-1\) \* \(a\)\)\nchange y by \(\(a\) \* \(-1\)\)/);
 });
+
+test('a reporter block with inputs inside text becomes a join too; ordinary brackets stay text', () => {
+    const r = compile('when this sprite clicked\nsay [Tung được: (pick random (1) to (6))!]\nsay [a (b (c)) d]');
+    assert.deepEqual(r.errors, []);
+    assert.equal(decompileToText(r.blocks).split('\n').slice(1).join('\n'),
+        'say (join [Tung được: ] (join (pick random (1) to (6)) [!]))\nsay [a (b (c)) d]');
+});

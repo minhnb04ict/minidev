@@ -381,3 +381,5 @@ Giả định nhân lực: 2 lập trình viên full-stack, 1 designer hoặc ch
 - Tự sửa lỗi vặt không cần hỏi lại AI: thiếu `then`, thừa `end`, `-(x)`, `((x))`, biến viết `[x v]` trong ô số, lựa chọn viết `(wave)`, số trần, phép tính dính liền `(-1*(x))`, phép tính thiếu ngoặc ngoài, khối/biến nằm trong chữ `[Chào (answer)]` (lỗi ngầm: Scratch sẽ nói nguyên chữ) → `join`; cách viết tự nhiên `set direction to`, `when key (space v) pressed`, `wait (0.3)`.
 - Gửi kèm code của project nhỏ (khỏi bước đọc); không bước nào chỉ để lập kế hoạch/ghi chú; nhận tên tham số viết nhầm; temperature 0,2; nhắc một lần khi AI nói "xong" mà chưa làm gì hoặc code bị từ chối mà chỉ trả lời bằng lời.
 - Bộ đo: `npm run bench:agent -w @minidev/compat-tests -- agnes <nhãn>`.
+
+**2026-11-30 (6): bộ đo độ chính xác 25 yêu cầu** — xem `docs/BENCHMARK.md`. Agnes 92% (→100% sau 2 sửa cuối), Gemini 100%; hành vi kiểm trên scratch-vm chính thức. Mục tiêu giai đoạn 1 (≥70%) đạt.

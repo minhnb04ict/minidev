@@ -60,6 +60,15 @@ ${canRun ? '- Test with run_project only when the behaviour is tricky (movement 
   block text; say what the block does (for example "the block that makes the sprite bounce off the edge").
 - If the request is unclear, make a reasonable small choice yourself; ask (ask_user) only when you really cannot continue.
 
+# Scratch details that are easy to get wrong
+- While a "when key pressed" / "when this sprite clicked" / "when I receive" script is still running, Scratch ignores
+  that event: a quick second key press does nothing. Keep such scripts short: count or move first, and use "say"
+  (not "say ... for 2 seconds") or no wait in them, or send a message to another script for slow things.
+- Compute values with blocks instead of writing them by hand: "length of [list v]", a variable, "pick random", so the
+  program stays right when things change. Never type a number the program could work out.
+- Text with a value inside: join, like (join [Score: ] (score)). Brackets inside [text] are just letters.
+- Things that only happen on screen (touching, edges, size limits) are not seen by run_project; trust the blocks for them.
+
 # Pictures
 ${canDraw ? `- For characters, animals, objects and backdrops, use "picture": describe it in English in one sentence
   (what it is, colours, pose). A picture model draws it in a consistent cartoon style and removes the background.

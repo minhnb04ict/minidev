@@ -71,6 +71,23 @@ const spaceOperators = content => content
     .replace(/([*/+])([0-9a-zA-Z(\[-])/g, '$1 $2')
     .replace(/([0-9)])-(\()/g, '$1 - $2');
 
+/** Outermost "(...)" groups of a text, with nesting: [{start, end, inner}]. */
+const topLevelGroups = text => {
+    const groups = [];
+    let depth = 0;
+    let start = -1;
+    for (let i = 0; i < text.length; i++) {
+        if (text[i] === '(') {
+            if (depth === 0) start = i;
+            depth++;
+        } else if (text[i] === ')' && depth > 0) {
+            depth--;
+            if (depth === 0) groups.push({start, end: i + 1, inner: text.slice(start + 1, i)});
+        }
+    }
+    return groups;
+};
+
 /** Reporters without inputs ("answer", "timer", "x position"...), as written in the DSL. */
 const PLAIN_REPORTERS = new Set(BLOCKS.filter(b => !b.internal && (b.shape === 'reporter') &&
     !Object.keys(b.args).length).flatMap(b => b.text.map(t => t.toLowerCase())));
@@ -231,18 +248,27 @@ class Parser {
      * of the custom block or a reporter without inputs, so "[Hi (friend)]" stays text.
      */
     textWithReporters (value, kind) {
-        if (kind !== 'text' || !/\([^()]+\)/.test(value)) return null;
+        if (kind !== 'text' || !/\(.+\)/.test(value)) return null;
         const parts = [];
         let last = 0;
         let found = false;
-        for (const m of value.matchAll(/\(([^()]+)\)/g)) {
-            const name = m[1].trim();
-            const known = this.names.has(name) || (this.params && this.params.has(name)) || PLAIN_REPORTERS.has(name.toLowerCase());
+        for (const group of topLevelGroups(value)) {
+            const name = group.inner.trim();
+            let known = this.names.has(name) || (this.params && this.params.has(name)) || PLAIN_REPORTERS.has(name.toLowerCase());
+            if (!known && /[()<[]/.test(name)) {
+                // A reporter block with inputs, like (pick random (1) to (6)): only if it really is one.
+                try {
+                    known = new Parser(this.line, {procs: this.procs, params: this.params, names: this.names})
+                        .expression(name, 'reporter').type === 'block';
+                } catch (e) {
+                    known = false;
+                }
+            }
             if (!known) continue;
             found = true;
-            if (m.index > last) parts.push({text: value.slice(last, m.index)});
+            if (group.start > last) parts.push({text: value.slice(last, group.start)});
             parts.push({reporter: name});
-            last = m.index + m[0].length;
+            last = group.end;
         }
         if (!found) return null;
         if (last < value.length) parts.push({text: value.slice(last)});

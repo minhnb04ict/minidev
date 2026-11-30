@@ -158,3 +158,17 @@ test('bare numbers are read as number slots (a common AI slip); a missing bracke
     const bad = compile('when flag clicked\nmove (2) + (3) steps');
     assert.match(bad.errors[0].message, /Put an expression in its own brackets/);
 });
+
+test('counting presses in a script that then waits is flagged (Scratch ignores presses while it runs)', () => {
+    const p = writeScripts(project(), 'TeRa', 'when [space v] key pressed\nchange [số lần v] by (1)\nsay (số lần) for (2) seconds').project;
+    assert.ok(checkProject(p).some(w => /counts presses or clicks but then waits \(looks_sayforsecs\)/.test(w)));
+    const ok = writeScripts(project(), 'TeRa', 'when [space v] key pressed\nchange [số lần v] by (1)\nsay (số lần)').project;
+    assert.ok(!checkProject(ok).some(w => /counts presses/.test(w)));
+    const greeting = writeScripts(project(), 'TeRa', 'when this sprite clicked\nsay [Xin chào!] for (2) seconds').project;
+    assert.ok(!checkProject(greeting).some(w => /counts presses/.test(w)), 'waiting without counting is fine');
+});
+
+test('"counter" read but never increased is flagged (models mistake it for a loop index)', () => {
+    const p = writeScripts(project(), 'TeRa', 'when flag clicked\nset [tổng v] to (0)\nrepeat (10)\n  change [tổng v] by (counter)\nend').project;
+    assert.ok(checkProject(p).some(w => /^FIX NOW: "counter" is used but never increased/.test(w)));
+});

@@ -286,5 +286,63 @@ export const checkProject = project => {
     for (const name of varReads) {
         if (!varWrites.has(name)) warnings.push(`variable "${name}" is used but never set or changed: it always keeps its starting value`);
     }
+    // The hidden "counter" block is not a loop index: read without "increment counter" it is always 0.
+    const all = project.targets.flatMap(t => Object.values(t.blocks || {}).filter(b => !Array.isArray(b)).map(b => b.opcode));
+    if (all.includes('control_get_counter') && !all.includes('control_incr_counter')) {
+        warnings.push('FIX NOW: "counter" is used but never increased ("increment counter"), so it is always 0. ' +
+            'For a loop index or a total, use a variable (set / change).');
+    }
+    warnings.push(...missedPresses(project));
+    return warnings;
+};
+
+// Blocks that keep a script busy for a while.
+const WAITING = new Set(['looks_sayforsecs', 'looks_thinkforsecs', 'control_wait', 'control_wait_until',
+    'motion_glidesecstoxy', 'motion_glideto', 'sound_playuntildone', 'event_broadcastandwait', 'looks_switchbackdroptoandwait']);
+const PRESS_HATS = new Set(['event_whenkeypressed', 'event_whenthisspriteclicked', 'event_whenstageclicked']);
+const PRESS_CHECKS = new Set(['sensing_keypressed', 'sensing_mousedown']);
+
+/** Every block id of the script starting at rootId (next blocks, inputs, nested stacks). */
+const scriptBlocks = (blocks, rootId) => {
+    const out = [];
+    const seen = new Set();
+    const stack = [rootId];
+    while (stack.length) {
+        const id = stack.pop();
+        const b = blocks[id];
+        if (typeof id !== 'string' || seen.has(id) || !b || Array.isArray(b)) continue;
+        seen.add(id);
+        out.push(b);
+        if (b.next) stack.push(b.next);
+        for (const input of Object.values(b.inputs || {})) {
+            if (typeof input[1] === 'string') stack.push(input[1]);
+        }
+    }
+    return out;
+};
+
+/**
+ * A script that counts key presses or clicks but then waits ("say ... for 2 seconds"): while it runs, Scratch
+ * ignores the same key or click (and a "key pressed?" check is not looked at), so quick presses are missed.
+ */
+const missedPresses = project => {
+    const warnings = [];
+    for (const target of project.targets) {
+        const blocks = target.blocks || {};
+        const firstLines = new Map(decompile(blocks).map(s => [s.id, s.text.split('\n')[0]]));
+        for (const [id, top] of Object.entries(blocks)) {
+            if (Array.isArray(top) || !top.topLevel) continue;
+            const all = scriptBlocks(blocks, id);
+            const opcodes = new Set(all.map(b => b.opcode));
+            const byPress = PRESS_HATS.has(top.opcode) || [...opcodes].some(o => PRESS_CHECKS.has(o));
+            const counts = opcodes.has('data_changevariableby');
+            const waits = [...opcodes].filter(o => WAITING.has(o));
+            if (byPress && counts && waits.length) {
+                warnings.push(`FIX NOW: the script "${firstLines.get(id) || top.opcode}" of ${targetName(target)} counts presses or clicks ` +
+                    `but then waits (${waits.join(', ')}): presses during the wait are missed. Count, then use "say" without ` +
+                    'seconds, or move the slow part to another script (broadcast a message).');
+            }
+        }
+    }
     return warnings;
 };
